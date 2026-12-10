@@ -206,3 +206,8 @@
 - **Command:** `go test -v -race ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai`
 - **Exit Code:** `0`
 - **Summary:** Milestone 2: Implemented optional cross-platform Google OAuth 2.0 PKCE login (Desktop ephemeral loopback, Web redirect + localStorage/sessionStorage session recovery, Android custom URI), Settings Account & Sync card, and Guest-to-Cloud merge modal.
+
+### [2026-12-10T14:24:38Z] Command Execution
+- **Command:** `go test -v -race ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai`
+- **Exit Code:** `0`
+- **Summary:** Milestone 3: Implemented bidirectional Google Drive appDataFolder sync engine (Native Drive v3 SDK + WASM REST fetch), deterministic LWW + tombstone merge, 2s debounced mutation hook, header sync status indicator, and end-to-end mock Drive sync tests.

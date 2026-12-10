@@ -1,6 +1,7 @@
 package appboot
 
 import (
+	"context"
 	"log"
 	"os"
 	"path/filepath"
@@ -12,8 +13,11 @@ import (
 
 	"idea_app/api"
 	"idea_app/db"
+	"idea_app/internal/auth"
 	"idea_app/internal/diaglog"
 	"idea_app/internal/storage"
+	synceng "idea_app/internal/sync"
+	"idea_app/models"
 	"idea_app/ui"
 )
 
@@ -52,25 +56,92 @@ func Run(target Target) {
 		nav.UpdateAccountBadge(user.Email)
 	}
 
-	nav.SetOnSaveOrSync(func() {
-		if storage.IsWebRuntime() {
-			dialog.ShowInformation("Saved Locally", "Browser session storage (localStorage + IndexedDB) is up to date.", w)
-			return
-		}
+	// Wire bidirectional cloud sync + debounced session persistence
+	syncMgr := synceng.NewSyncManager(a.Preferences(), nil)
+	syncMgr.SetStatusCallback(func(status models.SyncStatus, label string) {
+		fyne.Do(func() {
+			nav.UpdateSyncBadge(status, label)
+		})
+	})
+	syncMgr.SetOnDataChanged(func() {
+		fyne.Do(func() {
+			w.SetContent(ui.BuildMainTabs(a, w))
+		})
+	})
+	db.RegisterMutationHook(syncMgr.ScheduleDebouncedSync)
+
+	ui.OnPostSignInSync = func(appRef fyne.App, win fyne.Window) {
 		go func() {
-			res, err := api.RunDailyBackup(storageDir)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			remoteState, _, err := syncMgr.CheckRemoteState(ctx)
 			if err != nil {
-				diaglog.Error("backup", "manual backup failed", "err", err)
-				fyne.Do(func() { dialog.ShowError(err, w) })
+				diaglog.Warn("sync", "initial cloud check failed after sign-in", "err", err)
 				return
 			}
-			nowStr := time.Now().UTC().Format(time.RFC3339)
-			a.Preferences().SetString(api.PrefLastDailyBackupUTC, nowStr)
-			fyne.Do(func() {
-				dialog.ShowInformation("Backup Complete", "Snapshot saved for "+res.Date, w)
-			})
+			localState, _ := db.ExportSyncState()
+			localCount := synceng.CountTopics(localState)
+			remoteCount := synceng.CountTopics(remoteState)
+
+			if remoteState != nil && remoteCount > 0 && localCount > 0 {
+				fyne.Do(func() {
+					ui.ShowGuestMergeModal(win, localCount, remoteCount, func(choice ui.MergeResolutionChoice) {
+						strategy := synceng.StrategyMerge
+						if choice == ui.MergeChoiceKeepCloud {
+							strategy = synceng.StrategyKeepCloud
+						} else if choice == ui.MergeChoiceKeepLocal {
+							strategy = synceng.StrategyKeepLocal
+						}
+						go func() {
+							syncCtx, syncCancel := context.WithTimeout(context.Background(), 25*time.Second)
+							defer syncCancel()
+							_, _ = syncMgr.ResolveAndSync(syncCtx, strategy)
+						}()
+					})
+				})
+				return
+			}
+
+			_, _ = syncMgr.ResolveAndSync(ctx, synceng.StrategyMerge)
 		}()
-	})
+	}
+
+	runManualSync := func() {
+		if _, signedIn := auth.LoadSession(a.Preferences()); !signedIn {
+			if storage.IsWebRuntime() {
+				dialog.ShowInformation("Saved Locally", "Browser session storage (localStorage + IndexedDB) is active. Sign in under Settings to enable cloud sync.", w)
+				return
+			}
+			go func() {
+				res, err := api.RunDailyBackup(storageDir)
+				if err != nil {
+					diaglog.Error("backup", "manual backup failed", "err", err)
+					fyne.Do(func() { dialog.ShowError(err, w) })
+					return
+				}
+				nowStr := time.Now().UTC().Format(time.RFC3339)
+				a.Preferences().SetString(api.PrefLastDailyBackupUTC, nowStr)
+				fyne.Do(func() {
+					dialog.ShowInformation("Backup Complete", "Local JSON & SQLite snapshot saved for "+res.Date, w)
+				})
+			}()
+			return
+		}
+
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			defer cancel()
+			_, err := syncMgr.SyncNow(ctx)
+			if err != nil {
+				fyne.Do(func() { dialog.ShowError(err, w) })
+			}
+		}()
+	}
+
+	ui.OnManualSyncPressed = func(_ fyne.App, _ fyne.Window) {
+		runManualSync()
+	}
+	nav.SetOnSaveOrSync(runManualSync)
 
 	w.SetContent(ui.BuildMainTabs(a, w))
 
@@ -86,6 +157,15 @@ func Run(target Target) {
 	})
 
 	checkWebOAuthCallback(a, w)
+
+	// Background cloud sync on launch if user previously opted in
+	if _, signedIn := auth.LoadSession(a.Preferences()); signedIn {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			defer cancel()
+			_, _ = syncMgr.SyncNow(ctx)
+		}()
+	}
 
 	w.ShowAndRun()
 }

@@ -1,10 +1,13 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"idea_app/db"
+	"idea_app/internal/sync"
 	"idea_app/models"
+	"time"
 )
 
 type BackupPayload struct {
@@ -12,7 +15,7 @@ type BackupPayload struct {
 	Memories []*models.Memory `json:"memories"`
 }
 
-// GenerateBackupBlob extracts all IsImportant=true entities and translates them to JSON
+// GenerateBackupBlob extracts all IsImportant=true entities and translates them to JSON.
 func GenerateBackupBlob() ([]byte, error) {
 	ideas, err := db.GetAllIdeas()
 	if err != nil {
@@ -27,7 +30,6 @@ func GenerateBackupBlob() ([]byte, error) {
 	var impIdeas []*models.Idea
 	for _, i := range ideas {
 		if i.IsImportant {
-			// Fetch its metaData too
 			metaData, _ := db.GetMetaDataForParent(i.ID, "Idea")
 			i.MetaData = metaData
 			impIdeas = append(impIdeas, i)
@@ -44,11 +46,10 @@ func GenerateBackupBlob() ([]byte, error) {
 	}
 
 	payload := BackupPayload{Ideas: impIdeas, Memories: impMemories}
-
 	return json.MarshalIndent(payload, "", "  ")
 }
 
-// GenerateFullBackupBlob extracts all entities (both normal and important) and translates them to JSON
+// GenerateFullBackupBlob extracts all entities (both normal and important) and translates them to JSON.
 func GenerateFullBackupBlob() ([]byte, error) {
 	ideas, err := db.GetAllIdeas()
 	if err != nil {
@@ -74,7 +75,7 @@ func GenerateFullBackupBlob() ([]byte, error) {
 	return json.MarshalIndent(payload, "", "  ")
 }
 
-// ImportBackupBlob restores entities from JSON into the database
+// ImportBackupBlob restores entities from JSON into the database.
 func ImportBackupBlob(jsonData []byte) (int, int, error) {
 	var payload BackupPayload
 	if err := json.Unmarshal(jsonData, &payload); err != nil {
@@ -120,11 +121,24 @@ func restoreMetaData(metaList []*models.MetaData, parentID string, parentType st
 	}
 }
 
-// UploadToDrive is a placeholder for the actual OAuth2 drive.v3 API upload.
-func UploadToDrive(jsonData []byte, authCode string) error {
-	// 1. Exchange authCode for Token
-	// 2. Initialize drive.NewService
-	// 3. Create drive.File metadata
-	// 4. Call driveService.Files.Create(file).Media(bytes.NewReader(jsonData)).Do()
-	return fmt.Errorf("Google Drive API OAuth integration requires specific client configurations")
+// UploadToDrive uploads the serialized graph state to Google Drive appDataFolder using an OAuth2 access token.
+func UploadToDrive(jsonData []byte, accessToken string) error {
+	if accessToken == "" {
+		return fmt.Errorf("google OAuth access token required")
+	}
+	var payload BackupPayload
+	if err := json.Unmarshal(jsonData, &payload); err != nil {
+		return fmt.Errorf("invalid backup payload: %w", err)
+	}
+	state := &models.CloudSyncState{
+		SchemaVersion: 3,
+		LastSyncUTC:   time.Now().UTC().Unix(),
+		Ideas:         payload.Ideas,
+		Memories:      payload.Memories,
+	}
+	transport := sync.NewDefaultTransport()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, err := transport.UploadState(ctx, accessToken, "", state)
+	return err
 }

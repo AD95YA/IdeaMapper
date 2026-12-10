@@ -131,9 +131,13 @@ func TestNavigationManager_DesktopWebShortcutsAndHeaderBadges(t *testing.T) {
 		syncTriggered++
 	})
 
-	// Push 2 nested entries and verify Alt+Left & Alt+Home
+	// Push 2 nested entries and verify Esc, Alt+Left & Alt+Home
 	nm.Push(NavEntry{Title: "L1", View: widget.NewLabel("L1")})
 	nm.Push(NavEntry{Title: "L2", View: widget.NewLabel("L2")})
+	nm.Push(NavEntry{Title: "L3", View: widget.NewLabel("L3")})
+	if !nm.HandleShortcut(false, false, fyne.KeyEscape) || nm.Depth() != 2 {
+		t.Fatalf("expected Esc to pop to depth 2, got %d", nm.Depth())
+	}
 	if !nm.HandleShortcut(false, true, fyne.KeyLeft) || nm.Depth() != 1 {
 		t.Fatalf("expected Alt+Left to pop to depth 1, got %d", nm.Depth())
 	}

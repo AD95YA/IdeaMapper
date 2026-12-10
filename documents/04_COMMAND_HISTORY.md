@@ -211,3 +211,12 @@
 - **Command:** `go test -v -race ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai`
 - **Exit Code:** `0`
 - **Summary:** Milestone 3: Implemented bidirectional Google Drive appDataFolder sync engine (Native Drive v3 SDK + WASM REST fetch), deterministic LWW + tombstone merge, 2s debounced mutation hook, header sync status indicator, and end-to-end mock Drive sync tests.
+
+### [2026-12-10T14:26:41Z] Multi-Platform Build (v3)
+- **Command:** `./scripts/build_v3_all.sh v3`
+- **Artifacts:** Desktop (`releases/ideamapper-v3-linux-amd64`), Web (`releases/ideamapper-v3-web/`), Android (`releases/ideamapper-v3.apk`)
+
+### [2026-12-10T14:27:03Z] Command Execution
+- **Command:** `./scripts/build_v3_all.sh v3 && go test -race -count=1 ./...`
+- **Exit Code:** `0`
+- **Summary:** Milestone 4: Passed uncached race tests across all 9 testable packages, generated V3 Web/Linux/Android release artifacts, updated living docs (01, 02, 03, 04, README), and finalized walkthrough.

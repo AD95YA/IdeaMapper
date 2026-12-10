@@ -87,10 +87,28 @@ Human brains think associatively and hierarchically. Standard note-taking softwa
 
 ---
 
-## 4. V3 Roadmap (Future Architectural Vision)
+## 4. V3 Scope (Delivered & Verified)
 
-- [ ] **Automated Google Drive OAuth2 Sync**:
-  - Complete background cloud upload via Drive AppData API.
+- [x] **Unified Cross-Platform Storage Abstraction (`internal/storage/`)**:
+  - Clean `StorageProvider` interface powering Android, Desktop, and WebAssembly (`js/wasm`).
+  - Automatic idempotent V2 → V3 SQLite schema migration adding `updated_at_utc`, `deleted_at_utc`, and sync `tombstones` while keeping all V1/V2 FK recursive cascade triggers intact.
+  - WebAssembly browser adapter (`localStorage` + async `IndexedDB` mirror via `syscall/js`) with browser Blob download & `<input type="file">` JSON import/export hooks.
+- [x] **Multi-Platform Entrypoints & Responsive Parity (`cmd/desktop/`, `cmd/web/`, `mobile/`, `internal/appboot/`)**:
+  - Adaptive window sizing (`400x700` mobile, `960x720` Desktop/Web), Desktop/Web keyboard shortcuts (`Esc` / `Alt+Left`, `Alt+Home`, `Ctrl+1..4`, `Ctrl+S`), and pooled zoom/pan `RadialOrbitCanvas`.
+  - Multi-platform release pipeline (`scripts/build_v3_all.sh`) building Android APK (`releases/ideamapper-v3.apk`), Linux Desktop (`releases/ideamapper-v3-linux-amd64`), conditional Windows `.exe`, and Web WASM bundle (`releases/ideamapper-v3-web/`).
+- [x] **Bounded Diagnostic Logging (`internal/diaglog/`)**:
+  - Thread-safe ring-buffered logger capped at `512 KB` total disk footprint (`256 KB` active + 1 rotated archive) with `WarnOnce` per-transition rate limiting.
+- [x] **Optional Cross-Platform Google OAuth 2.0 PKCE Login (`internal/auth/`, `ui/merge_modal.go`)**:
+  - 100% optional opt-in (Guest / Offline Mode remains zero-friction default); supports Desktop ephemeral loopback listener, Android custom URI redirect, and Web PKCE redirect with session restore across refreshes.
+  - Guest-to-Account Merge Modal letting newly signed-in users choose Merge Local + Cloud, Keep Cloud, or Keep Local.
+- [x] **Bidirectional Cross-Device Google Drive Cloud Persistence (`internal/sync/`)**:
+  - Real Google Drive `appDataFolder` sync (`google.golang.org/api/drive/v3` on native, compact REST `fetch` on WASM) with deterministic per-node Last-Write-Wins + Tombstone conflict resolution.
+  - 2-second debounced background sync on mutations and live header status pill (`⚪ Local`, `🔄 Syncing…`, `☁ Synced`, `⚠ Retry`).
+
+---
+
+## 5. V4 Roadmap (Future Architectural Vision)
+
 - [ ] **Full-Text Search (SQLite FTS5)**:
   - Virtual tables indexing all descriptions, notes, and attachment metadata.
 - [ ] **Rich Markdown Rendering**:

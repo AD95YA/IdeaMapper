@@ -34,6 +34,10 @@
 > *"/plan Upgrade our existing V1 codebase of 'Mendu: IdeaMapper' to V2 covering Milestones 1 through 6: mobile navigation, performance optimization, upgraded mind map UI, daily backups & onboarding restore, Google Sign-In & Gemini onboarding, and edge-case unit tests & V2 APK release."*
 - **Outcome:** Delivered all 6 milestones with zero regressions. All unit tests pass with Go race detector (`go test -v -race ./...`). Generated `releases/ideamapper-v2.apk`.
 
+### Prompt 9: V3 Multi-Platform, Optional OAuth & Bidirectional Cloud Sync (Phase 12)
+> *"/plan Upgrade our existing V1 & V2 codebase of 'Mendu: IdeaMapper' to V3 covering Multi-Platform targets (Desktop + Web/WASM + Android), Optional Cross-Platform Google OAuth + Guest-to-Cloud Merge, and Cross-Device Cloud Persistence."*
+- **Outcome:** Delivered all 4 V3 milestones across `internal/storage`, `internal/diaglog`, `internal/auth`, `internal/sync`, `internal/appboot`, `cmd/desktop`, `cmd/web`, `mobile`, responsive UI shortcuts & pooled zoom/pan radial canvas, and `scripts/build_v3_all.sh`.
+
 ---
 
 ## 2. Key Architectural Decisions & Trade-Offs
@@ -85,4 +89,14 @@
   4. Added `GraphicPrimitivePool` (sync.Pool for Circle, Line, Text) and `LRUThumbnailCache` for zero-allocation redraws and smooth image previews.
   5. Built automated dual-snapshot daily backups (JSON + SQLite) with rolling 7-day pruning.
 - **Rationale:** Brings true native mobile fluency, responsive navigation, and rock-solid offline reliability to Android and desktop viewports.
+
+### ADR-09: Unified `StorageProvider` Abstraction with WASM Browser Persistence & V2→V3 Migrations
+- **Context:** `modernc.org/sqlite` / `modernc.org/libc` does not compile under `GOOS=js GOARCH=wasm`, and Web browsers have no OS filesystem for SQLite files.
+- **Decision:** Extracted all repository persistence behind `internal/storage.Provider`, isolating `SQLiteProvider` under `//go:build !(js && wasm)` and building `WasmStorageProvider` (`//go:build js && wasm`) atop a shared pure-Go `MemoryStore` persisted synchronously to `localStorage` with async `IndexedDB` mirroring. Added automatic idempotent V2→V3 SQLite migrations (`updated_at_utc`, `deleted_at_utc`, and `AFTER DELETE` tombstone triggers) so V1/V2 FK cascade integrity remains intact (`attachments` cascade cleanly) while tracking sync tombstones.
+- **Rationale:** 100% domain logic sharing across Android, Desktop, and WebAssembly with zero broken build tags.
+
+### ADR-10: Cross-Platform Google OAuth PKCE & Dual Drive Transport (SDK + Compact WASM REST)
+- **Context:** Users must never be forced to log in, while opt-in cloud sync must work identically across Desktop loopback, Android custom URI, and Web redirect without bloating `.wasm` size.
+- **Decision:** Implemented optional RFC 7636 PKCE OAuth (`internal/auth`) with Guest Mode default and a 3-choice Guest-to-Account Merge dialog (`ui/merge_modal.go`). Implemented `DriveTransport` with `google.golang.org/api/drive/v3` on Native (`drive_native.go`) and lightweight REST `fetch` (`net/http`) on WASM (`drive_wasm.go`), paired with Last-Write-Wins + tombstone merge (`internal/sync/merge.go`) and 2s debounced mutation sync.
+- **Rationale:** Keeps guest/offline usage friction-free, minimizes `.wasm` binary size, and resolves multi-device edits deterministically without data loss.
 

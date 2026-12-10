@@ -40,34 +40,68 @@ go mod download
 
 ---
 
-## 3. Desktop Build & Execution Commands
+## 3. Desktop, Web (WASM) & Android Multi-Platform Execution
 
-### Run Directly
+### Run Desktop Directly
 ```bash
-go run main.go
+go run ./cmd/desktop
 ```
 
-### Build Standalone Executable
+### Build & Serve WebAssembly (Web Target)
 ```bash
-go build -o idea_app main.go
-./idea_app
-```
-*Note: The desktop window initializes at `400x700` logical resolution to emulate a clean mobile screen aspect ratio, but can be freely resized.*
+# Option A: Using Fyne CLI dev server
+fyne serve --src ./cmd/web --http-port 8080
 
-### Run Complete Unit Test Suite
+# Option B: Compile static WASM bundle + serve locally
+./scripts/build_v3_all.sh v3
+python3 -m http.server -d releases/ideamapper-v3-web 8080
+```
+Then open `http://localhost:8080`. All notes are persisted immediately to browser `localStorage` and `IndexedDB`.
+
+### Build All V3 Targets (Android + Desktop + Web)
 ```bash
-go test -v ./...
+chmod +x scripts/build_v3_all.sh
+./scripts/build_v3_all.sh v3
 ```
-Expected output:
+*Note: Cross-compiling the Windows `.exe` from Linux requires `sudo apt install -y gcc-mingw-w64-x86-64` (`scripts/build_v3_all.sh` builds it automatically when present).*
+
+### Desktop Keyboard Shortcuts
+- `Esc` / `Alt+Left`: Navigate Back one level
+- `Alt+Home`: Jump to Root Tabs
+- `Ctrl+1` .. `Ctrl+4`: Switch tabs (`Ideas`, `Memories`, `Mind Map`, `Settings`)
+- `Ctrl+S`: Sync Cloud (if signed in) or run Local Snapshot Backup
+
+### Run Complete Unit Test Suite & WASM Vet
+```bash
+go test -v -race ./...
+CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai
 ```
-=== RUN   TestGenerateAndImportBackupBlob
---- PASS: TestGenerateAndImportBackupBlob (0.01s)
-=== RUN   TestMainDB
---- PASS: TestMainDB (0.01s)
-PASS
-ok      idea_app/api
-ok      idea_app/db
-```
+
+---
+
+## 4. Google OAuth 2.0 Client ID Configuration (Optional Cloud Sync)
+
+IdeaMapper runs **100% offline in Guest Mode by default**. To enable cross-device Google Drive `appDataFolder` sync across Desktop, Web, and Android:
+1. Open [Google Cloud Console](https://console.cloud.google.com/), create or select a project, and enable the **Google Drive API**.
+2. Under **APIs & Services → OAuth consent screen**, add scopes:
+   - `https://www.googleapis.com/auth/drive.appdata`
+   - `https://www.googleapis.com/auth/userinfo.email`
+   - `https://www.googleapis.com/auth/userinfo.profile`
+3. Create **OAuth 2.0 Client IDs**:
+   - **Desktop / Loopback:** Application type *Desktop app* (allows `http://127.0.0.1:<port>/callback`).
+   - **Web (WASM):** Application type *Web application*; add your Web origin (`http://localhost:8080` or production HTTPS URL) as both an Authorized JavaScript origin and Authorized redirect URI.
+   - **Android:** Configure custom URI scheme `com.antigravity.ideamemoryapp:/oauth2redirect`.
+4. Provide your Client ID via any of these methods:
+   - **In-App Settings:** Settings → *Account & Cross-Device Cloud Sync* → *OAuth Client ID Configuration*.
+   - **Environment Variable:**
+     ```bash
+     export IDEAMAPPER_GOOGLE_CLIENT_ID="your-client-id.apps.googleusercontent.com"
+     export IDEAMAPPER_GOOGLE_CLIENT_SECRET="optional-desktop-secret"
+     ```
+   - **Build-Time Injection:**
+     ```bash
+     go build -ldflags "-X idea_app/internal/auth.DefaultClientID=your-id" ./cmd/desktop
+     ```
 
 ---
 

@@ -135,4 +135,24 @@ func TestSyncManager_EndToEndMockDriveAndTokenFallback(t *testing.T) {
 	if len(stillHere) != 2 {
 		t.Fatalf("expected zero data loss when cloud sync errors")
 	}
+
+	// 4. Test Guest-to-Account StrategyKeepCloud and StrategyKeepLocal
+	atomic.StoreInt32(&rejectNext, 0)
+	_ = db.CreateIdea(&models.Idea{ID: "local-only-2", Title: "Local Only", UpdatedAtUTC: time.Now().UTC().Unix()})
+
+	// KeepCloud replaces local ideas with remoteState (1 idea: cloud-idea-1)
+	if _, err := sm.ResolveAndSync(context.Background(), StrategyKeepCloud); err != nil {
+		t.Fatalf("StrategyKeepCloud failed: %v", err)
+	}
+	afterKeepCloud, _ := db.GetAllIdeas()
+	if len(afterKeepCloud) != 1 || afterKeepCloud[0].ID != "cloud-idea-1" {
+		t.Fatalf("expected KeepCloud to replace local with cloud-idea-1, got %+v", afterKeepCloud)
+	}
+
+	// KeepLocal pushes local state directly
+	_ = db.CreateIdea(&models.Idea{ID: "pushed-local-3", Title: "Keep Local Winner", UpdatedAtUTC: time.Now().UTC().Unix()})
+	resLocal, err := sm.ResolveAndSync(context.Background(), StrategyKeepLocal)
+	if err != nil || len(resLocal.Ideas) != 2 {
+		t.Fatalf("expected StrategyKeepLocal to preserve & push 2 local ideas, got %+v (err=%v)", resLocal, err)
+	}
 }

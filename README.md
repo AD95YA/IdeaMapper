@@ -5,7 +5,7 @@
 [![Fyne GUI](https://img.shields.io/badge/GUI-Fyne%20v2-29BEB0?style=for-the-badge)](https://fyne.io)
 [![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://sqlite.org)
 [![Gemini AI](https://img.shields.io/badge/AI-Google%20Gemini%202.5%20Flash-8E75B2?style=for-the-badge&logo=googlebard&logoColor=white)](https://deepmind.google/technologies/gemini/)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Android%20%7C%20Windows%20%7C%20macOS-informational?style=for-the-badge)](#)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Android%20%7C%20WebAssembly%20%7C%20Windows%20%7C%20macOS-informational?style=for-the-badge)](#)
 
 > **Map your thoughts, preserve your memories, and connect the sparks of your mind.**  
 > IdeaMapper is an offline-first personal knowledge management, mind mapping, and memory journaling application built with **Go** and **Fyne**, enhanced with **Google Gemini 2.5 Flash AI**, and developed end-to-end using the **Antigravity IDE**.

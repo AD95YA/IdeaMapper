@@ -3,6 +3,9 @@ package ui
 import (
 	"image/color"
 	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
 )
 
 func TestLevelAccentColor(t *testing.T) {
@@ -56,6 +59,48 @@ func TestCalculateRadialPositions(t *testing.T) {
 	// Node 2 should be at angle Pi -> (200 - 100, 200) = (100, 200)
 	if pos4[2].X < 99 || pos4[2].X > 101 || pos4[2].Y < 199 || pos4[2].Y > 201 {
 		t.Fatalf("expected node 2 near (100, 200), got (%f, %f)", pos4[2].X, pos4[2].Y)
+	}
+}
+
+func TestRadialOrbitCanvas_ZoomPanAndReset(t *testing.T) {
+	test.NewApp()
+	sats := []OrbitSatellite{
+		{ID: "1", Title: "Alpha", Kind: "MetaData", Level: 1},
+		{ID: "2", Title: "Beta", Kind: "MetaData", Level: 2},
+	}
+	roc := NewRadialOrbitCanvas("Center", sats)
+	roc.Resize(fyne.NewSize(400, 300))
+
+	if roc.Zoom != 1.0 {
+		t.Fatalf("expected initial Zoom 1.0, got %f", roc.Zoom)
+	}
+
+	// Clamp upper zoom at 2.5
+	roc.AdjustZoom(5.0)
+	if roc.Zoom != 2.5 {
+		t.Fatalf("expected zoom clamped at 2.5, got %f", roc.Zoom)
+	}
+
+	// Clamp lower zoom at 0.5
+	roc.AdjustZoom(-10.0)
+	if roc.Zoom != 0.5 {
+		t.Fatalf("expected zoom clamped at 0.5, got %f", roc.Zoom)
+	}
+
+	// Scroll wheel up zooms in
+	roc.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.Delta{DY: 1}})
+	if roc.Zoom <= 0.5 {
+		t.Fatalf("expected scroll up to increase zoom above 0.5, got %f", roc.Zoom)
+	}
+
+	// Panning updates offset & ResetViewport restores center
+	roc.Dragged(&fyne.DragEvent{Dragged: fyne.Delta{DX: 42, DY: -18}})
+	if roc.PanX != 42 || roc.PanY != -18 {
+		t.Fatalf("expected pan (42, -18), got (%f, %f)", roc.PanX, roc.PanY)
+	}
+	roc.ResetViewport()
+	if roc.Zoom != 1.0 || roc.PanX != 0 || roc.PanY != 0 {
+		t.Fatalf("expected viewport reset to defaults")
 	}
 }
 

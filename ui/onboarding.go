@@ -12,6 +12,7 @@ import (
 
 	"idea_app/api"
 	"idea_app/db"
+	"idea_app/internal/storage"
 	"idea_app/models"
 )
 
@@ -42,6 +43,26 @@ func CheckAndShowFirstLaunch(a fyne.App, w fyne.Window, onReady func()) {
 
 	importBtn := widget.NewButtonWithIcon("Import JSON Backup", theme.UploadIcon(), func() {
 		d.Hide()
+		if storage.TriggerWebUpload(func(data []byte, readErr error) {
+			if readErr != nil || len(data) == 0 {
+				CheckAndShowFirstLaunch(a, w, onReady)
+				return
+			}
+			ideasCount, memsCount, importErr := api.ImportBackupBlob(data)
+			if importErr != nil {
+				dialog.ShowError(fmt.Errorf("invalid backup file: %w", importErr), w)
+				CheckAndShowFirstLaunch(a, w, onReady)
+				return
+			}
+			prefs.SetBool(PrefOnboardingCompleted, true)
+			msg := fmt.Sprintf("Restored %d Ideas and %d Memories successfully!", ideasCount, memsCount)
+			dialog.ShowInformation("Restore Complete", msg, w)
+			if onReady != nil {
+				onReady()
+			}
+		}) {
+			return
+		}
 		fd := dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 			if err != nil || reader == nil {
 				// Re-show onboarding prompt if cancelled

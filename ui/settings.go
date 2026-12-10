@@ -17,6 +17,7 @@ import (
 	"idea_app/ai"
 	"idea_app/api"
 	"idea_app/db"
+	"idea_app/internal/storage"
 )
 
 // BuildSettings renders the Settings and Backup management screen
@@ -94,47 +95,57 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	vbox.Add(aiCard)
 	vbox.Add(widget.NewSeparator())
 
-	// 2. Automated Daily Local & SQLite Backup Card
+	// 2. Automated Daily Local & SQLite Backup Card (or Web Session Notice)
 	storageDir := a.Storage().RootURI().Path()
-	if storageDir == "" {
+	if storageDir == "" && !storage.IsWebRuntime() {
 		userHome, _ := os.UserHomeDir()
 		storageDir = filepath.Join(userHome, ".idea_app")
 	}
 
-	lastBackupTime := a.Preferences().String(api.PrefLastDailyBackupUTC)
-	if lastBackupTime == "" {
-		lastBackupTime = "No automated backup performed yet"
+	if storage.IsWebRuntime() {
+		webBackupCard := widget.NewCard(
+			"Web Session Persistence Active",
+			"Automatic localStorage + IndexedDB browser recovery",
+			widget.NewLabel("Every idea, memory, sub-thought, and link is persisted immediately in your browser so tab reloads never lose data."),
+		)
+		vbox.Add(webBackupCard)
+		vbox.Add(widget.NewSeparator())
+	} else {
+		lastBackupTime := a.Preferences().String(api.PrefLastDailyBackupUTC)
+		if lastBackupTime == "" {
+			lastBackupTime = "No automated backup performed yet"
+		}
+		dailyStatusLabel := widget.NewLabel("Last Daily Backup: " + lastBackupTime)
+
+		backupNowBtn := widget.NewButtonWithIcon("Backup Now (JSON + SQLite)", theme.DocumentSaveIcon(), func() {
+			dailyStatusLabel.SetText("Running atomic backup...")
+			go func() {
+				res, err := api.RunDailyBackup(storageDir)
+				if err != nil {
+					dailyStatusLabel.SetText("Backup failed: " + err.Error())
+					dialog.ShowError(err, w)
+				} else {
+					nowStr := time.Now().UTC().Format(time.RFC3339)
+					a.Preferences().SetString(api.PrefLastDailyBackupUTC, nowStr)
+					msg := fmt.Sprintf("Backup successful for %s!\nPruned %d older backups.", res.Date, res.Pruned)
+					dailyStatusLabel.SetText("Last Daily Backup: " + nowStr)
+					dialog.ShowInformation("Backup Complete", msg, w)
+				}
+			}()
+		})
+
+		dailyBackupCard := widget.NewCard(
+			"Automated Daily Local & SQLite Backups",
+			"Rolling 7-day retention of JSON and raw SQLite .db copies",
+			container.NewVBox(
+				widget.NewLabel("Automatically captures snapshots on launch and retains the last 7 daily archives."),
+				container.NewHBox(backupNowBtn),
+				dailyStatusLabel,
+			),
+		)
+		vbox.Add(dailyBackupCard)
+		vbox.Add(widget.NewSeparator())
 	}
-	dailyStatusLabel := widget.NewLabel("Last Daily Backup: " + lastBackupTime)
-
-	backupNowBtn := widget.NewButtonWithIcon("Backup Now (JSON + SQLite)", theme.DocumentSaveIcon(), func() {
-		dailyStatusLabel.SetText("Running atomic backup...")
-		go func() {
-			res, err := api.RunDailyBackup(storageDir)
-			if err != nil {
-				dailyStatusLabel.SetText("Backup failed: " + err.Error())
-				dialog.ShowError(err, w)
-			} else {
-				nowStr := time.Now().UTC().Format(time.RFC3339)
-				a.Preferences().SetString(api.PrefLastDailyBackupUTC, nowStr)
-				msg := fmt.Sprintf("Backup successful for %s!\nPruned %d older backups.", res.Date, res.Pruned)
-				dailyStatusLabel.SetText("Last Daily Backup: " + nowStr)
-				dialog.ShowInformation("Backup Complete", msg, w)
-			}
-		}()
-	})
-
-	dailyBackupCard := widget.NewCard(
-		"Automated Daily Local & SQLite Backups",
-		"Rolling 7-day retention of JSON and raw SQLite .db copies",
-		container.NewVBox(
-			widget.NewLabel("Automatically captures snapshots on launch and retains the last 7 daily archives."),
-			container.NewHBox(backupNowBtn),
-			dailyStatusLabel,
-		),
-	)
-	vbox.Add(dailyBackupCard)
-	vbox.Add(widget.NewSeparator())
 
 	// 3. Local JSON Backup & Restore Card
 	backupStatusLabel := widget.NewLabel("")
@@ -143,6 +154,12 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 		blob, err := api.GenerateBackupBlob()
 		if err != nil {
 			dialog.ShowError(err, w)
+			return
+		}
+
+		if storage.TriggerWebDownload("ideamapper_backup.json", "application/json", blob) {
+			backupStatusLabel.SetText("Browser download started: ideamapper_backup.json")
+			dialog.ShowInformation("Export Started", "Your browser is downloading ideamapper_backup.json.", w)
 			return
 		}
 
@@ -169,6 +186,23 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	})
 
 	importBtn := widget.NewButtonWithIcon("Import JSON Backup", theme.UploadIcon(), func() {
+		if storage.TriggerWebUpload(func(data []byte, uploadErr error) {
+			if uploadErr != nil {
+				dialog.ShowError(uploadErr, w)
+				return
+			}
+			ideasCount, memsCount, importErr := api.ImportBackupBlob(data)
+			if importErr != nil {
+				dialog.ShowError(importErr, w)
+				return
+			}
+			msg := fmt.Sprintf("Imported %d Ideas and %d Memories successfully!", ideasCount, memsCount)
+			backupStatusLabel.SetText(msg)
+			dialog.ShowInformation("Import Complete", msg, w)
+		}) {
+			return
+		}
+
 		fd := dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 			if err == nil && reader != nil {
 				data, readErr := io.ReadAll(reader)

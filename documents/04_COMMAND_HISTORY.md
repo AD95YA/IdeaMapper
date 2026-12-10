@@ -196,3 +196,8 @@
 - **App:** IdeaMapper (`app`)
 - **Command:** `./scripts/build_and_release_apk.sh v2`
 - **Artifact:** `releases/ideamapper-v2.apk` (MAJOR (Permanent Artifact))
+
+### [2026-12-10T14:15:31Z] Command Execution
+- **Command:** `go test -v -race ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai`
+- **Exit Code:** `0`
+- **Summary:** Milestone 1: Built diaglog bounded logger, V3 cache-aligned models, StorageProvider (SQLite native with V2->V3 migration + WASM localStorage/IndexedDB adapter), Desktop/Web/Mobile entrypoints, keyboard shortcuts, radial zoom/pan canvas, and scripts/build_v3_all.sh.

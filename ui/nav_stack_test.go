@@ -3,8 +3,11 @@ package ui
 import (
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
+
+	"idea_app/models"
 )
 
 func TestNavigationManager_StackOperations(t *testing.T) {
@@ -112,5 +115,56 @@ func TestNavigationManager_PopToLevel(t *testing.T) {
 	nm.PopToLevel(10)
 	if nm.Depth() != 2 {
 		t.Fatalf("expected depth to remain 2, got %d", nm.Depth())
+	}
+}
+
+func TestNavigationManager_DesktopWebShortcutsAndHeaderBadges(t *testing.T) {
+	test.NewApp()
+	nm := ResetNavManagerForTest(nil)
+
+	selectedTab := -1
+	nm.SetOnTabSelected(func(idx int) {
+		selectedTab = idx
+	})
+	syncTriggered := 0
+	nm.SetOnSaveOrSync(func() {
+		syncTriggered++
+	})
+
+	// Push 2 nested entries and verify Alt+Left & Alt+Home
+	nm.Push(NavEntry{Title: "L1", View: widget.NewLabel("L1")})
+	nm.Push(NavEntry{Title: "L2", View: widget.NewLabel("L2")})
+	if !nm.HandleShortcut(false, true, fyne.KeyLeft) || nm.Depth() != 1 {
+		t.Fatalf("expected Alt+Left to pop to depth 1, got %d", nm.Depth())
+	}
+	if !nm.HandleShortcut(false, true, fyne.KeyHome) || nm.Depth() != 0 {
+		t.Fatalf("expected Alt+Home to reset to root depth 0, got %d", nm.Depth())
+	}
+
+	// Verify Ctrl+1..4 tab selection shortcuts
+	if !nm.HandleShortcut(true, false, fyne.Key3) || selectedTab != 2 {
+		t.Fatalf("expected Ctrl+3 to select tab 2 (Mind Map), got %d", selectedTab)
+	}
+	if !nm.HandleShortcut(true, false, fyne.Key4) || selectedTab != 3 {
+		t.Fatalf("expected Ctrl+4 to select tab 3 (Settings), got %d", selectedTab)
+	}
+
+	// Verify Ctrl+S triggers registered sync/save callback
+	if !nm.HandleShortcut(true, false, fyne.KeyS) || syncTriggered != 1 {
+		t.Fatalf("expected Ctrl+S to invoke OnSaveOrSync once, got %d", syncTriggered)
+	}
+
+	// Verify header badge updates
+	nm.UpdateSyncBadge(models.SyncStatusSynced, "")
+	if nm.SyncBadgeText() != "☁ Synced" {
+		t.Fatalf("unexpected sync badge text: %q", nm.SyncBadgeText())
+	}
+	nm.UpdateAccountBadge("aditya@example.com")
+	if nm.AccountBadgeText() != "👤 aditya" {
+		t.Fatalf("unexpected account badge text: %q", nm.AccountBadgeText())
+	}
+	nm.UpdateAccountBadge("")
+	if nm.AccountBadgeText() != "👤 Guest" {
+		t.Fatalf("expected Guest badge when signed out, got %q", nm.AccountBadgeText())
 	}
 }

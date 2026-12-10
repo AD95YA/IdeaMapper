@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+
+	"idea_app/db"
+	"idea_app/internal/storage"
 )
 
 const (
@@ -27,6 +30,13 @@ type BackupResult struct {
 
 // RunDailyBackup performs an atomic daily backup of JSON and SQLite database files
 func RunDailyBackup(storageDir string) (*BackupResult, error) {
+	if storage.IsWebRuntime() || !db.SupportsFileBackup() {
+		// On WebAssembly (or in-memory test DBs), filesystem SQLite cloning isn't supported;
+		// generate JSON blob only when filesystem directory is provided explicitly.
+		if storage.IsWebRuntime() {
+			return nil, fmt.Errorf("local filesystem daily backups are disabled on WebAssembly; browser IndexedDB/localStorage persistence is active")
+		}
+	}
 	if storageDir == "" {
 		return nil, fmt.Errorf("storage directory cannot be empty")
 	}
@@ -55,12 +65,18 @@ func RunDailyBackup(storageDir string) (*BackupResult, error) {
 		return nil, fmt.Errorf("failed to finalize JSON backup file: %w", err)
 	}
 
-	// 2. Clone SQLite Database Atomically
+	// 2. Clone SQLite Database Atomically when source file exists
 	srcDB := filepath.Join(storageDir, "app.db")
 	if _, err := os.Stat(srcDB); err == nil {
 		tmpDB := filepath.Join(backupDir, fmt.Sprintf(".tmp_%s.db", today))
-		if err := copyFile(srcDB, tmpDB); err != nil {
-			return nil, fmt.Errorf("failed to copy SQLite database: %w", err)
+		if db.SupportsFileBackup() {
+			if err := db.CloneDatabaseFile(tmpDB); err != nil {
+				return nil, fmt.Errorf("failed to copy SQLite database: %w", err)
+			}
+		} else {
+			if err := copyFile(srcDB, tmpDB); err != nil {
+				return nil, fmt.Errorf("failed to copy SQLite database: %w", err)
+			}
 		}
 		if err := os.Rename(tmpDB, targetDB); err != nil {
 			os.Remove(tmpDB)
@@ -111,6 +127,9 @@ func ShouldRunDailyBackup(lastBackupISO string, now time.Time) bool {
 
 // StartDailyBackupScheduler runs background backup checks on launch and resume
 func StartDailyBackupScheduler(a fyne.App, storageDir string) {
+	if storage.IsWebRuntime() || !db.SupportsFileBackup() {
+		return
+	}
 	go func() {
 		prefs := a.Preferences()
 		lastBackup := prefs.String(PrefLastDailyBackupUTC)

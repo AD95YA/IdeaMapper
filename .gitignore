@@ -2,11 +2,15 @@
 *.apk
 *.aab
 
-# Local binaries
+# Compiled desktop & WASM binaries / release bundles
 idea_app
+*.exe
+*.wasm
+releases/ideamapper-v3-linux-amd64
+releases/ideamapper-v3-windows-amd64.exe
+releases/ideamapper-v3-web/
 
-# OS or editor temporary files
+# Local runtime & OS temporary files
 .DS_Store
 *.tmp
 *.log
-

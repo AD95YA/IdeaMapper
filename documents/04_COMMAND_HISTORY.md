@@ -201,3 +201,8 @@
 - **Command:** `go test -v -race ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai`
 - **Exit Code:** `0`
 - **Summary:** Milestone 1: Built diaglog bounded logger, V3 cache-aligned models, StorageProvider (SQLite native with V2->V3 migration + WASM localStorage/IndexedDB adapter), Desktop/Web/Mobile entrypoints, keyboard shortcuts, radial zoom/pan canvas, and scripts/build_v3_all.sh.
+
+### [2026-12-10T14:17:34Z] Command Execution
+- **Command:** `go test -v -race ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai`
+- **Exit Code:** `0`
+- **Summary:** Milestone 2: Implemented optional cross-platform Google OAuth 2.0 PKCE login (Desktop ephemeral loopback, Web redirect + localStorage/sessionStorage session recovery, Android custom URI), Settings Account & Sync card, and Guest-to-Cloud merge modal.

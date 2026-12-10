@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -17,7 +18,15 @@ import (
 	"idea_app/ai"
 	"idea_app/api"
 	"idea_app/db"
+	"idea_app/internal/auth"
 	"idea_app/internal/storage"
+	"idea_app/models"
+)
+
+// Cloud sync UI hooks wired during app boot (Milestone 3).
+var (
+	OnPostSignInSync    func(a fyne.App, w fyne.Window)
+	OnManualSyncPressed func(a fyne.App, w fyne.Window)
 )
 
 // BuildSettings renders the Settings and Backup management screen
@@ -231,60 +240,138 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	vbox.Add(backupCard)
 	vbox.Add(widget.NewSeparator())
 
-	// 3. Google Sign-In & Cloud Sync Card
+	// 4. Optional Account & Cross-Device Google Drive Sync Card
 	cloudBox := container.NewVBox()
+	cfg := auth.ResolveConfig(a.Preferences())
+
+	clientIDEntry := widget.NewEntry()
+	clientIDEntry.SetText(cfg.ClientID)
+	clientIDEntry.SetPlaceHolder("Google Cloud OAuth 2.0 Client ID")
+
+	clientSecretEntry := widget.NewPasswordEntry()
+	clientSecretEntry.SetText(cfg.ClientSecret)
+	clientSecretEntry.SetPlaceHolder("Optional Client Secret (Desktop OAuth)")
+
+	oauthConfigAccordion := widget.NewAccordion(
+		widget.NewAccordionItem("⚙ OAuth Client ID Configuration (Optional)", container.NewVBox(
+			widget.NewLabel("Set your Google Cloud OAuth 2.0 Client ID (or IDEAMAPPER_GOOGLE_CLIENT_ID env var):"),
+			clientIDEntry,
+			clientSecretEntry,
+			widget.NewButtonWithIcon("Save OAuth Client Config", theme.DocumentSaveIcon(), func() {
+				auth.SaveClientConfig(a.Preferences(), clientIDEntry.Text, clientSecretEntry.Text)
+				dialog.ShowInformation("OAuth Config Saved", "Client configuration saved locally.", w)
+			}),
+		)),
+	)
 
 	var refreshCloudSection func()
 	refreshCloudSection = func() {
 		cloudBox.Objects = nil
+		nav := GetNavManager(w)
 
 		user, signedIn := api.GetSignedInUser(a.Preferences())
 		if signedIn {
+			nav.UpdateAccountBadge(user.Email)
 			userLabel := widget.NewLabelWithStyle(fmt.Sprintf("✔ Signed in as: %s (%s)", user.Name, user.Email), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-			signOutBtn := widget.NewButtonWithIcon("Sign Out", theme.CancelIcon(), func() {
+			signOutBtn := widget.NewButtonWithIcon("Sign Out (Keep Local Data)", theme.CancelIcon(), func() {
 				api.SignOut(a.Preferences())
+				nav.UpdateAccountBadge("")
+				nav.UpdateSyncBadge(models.SyncStatusOffline, "")
 				refreshCloudSection()
-				dialog.ShowInformation("Signed Out", "You have been signed out of Google.", w)
+				dialog.ShowInformation("Signed Out", "Switched back to Offline Guest Mode. All your local notes remain intact.", w)
 			})
 			cloudBox.Add(container.NewHBox(userLabel, layoutSpacer(), signOutBtn))
 		} else {
-			signInBtn := widget.NewButtonWithIcon("Sign in with Google", theme.AccountIcon(), func() {
-				nameEntry := widget.NewEntry()
-				nameEntry.SetPlaceHolder("Your Name")
-				emailEntry := widget.NewEntry()
-				emailEntry.SetPlaceHolder("user@gmail.com")
+			nav.UpdateAccountBadge("")
+			guestHint := widget.NewLabel("Guest / Offline Mode active — zero account required. Sign in optionally to sync across Android, Desktop, and Web.")
+			guestHint.Wrapping = fyne.TextWrapWord
+			cloudBox.Add(guestHint)
 
-				d := dialog.NewCustomConfirm("Sign in with Google", "Sign In", "Cancel", container.NewVBox(
-					widget.NewLabel("Sign in with your Google account to connect Drive backup:"),
-					nameEntry,
-					emailEntry,
-				), func(ok bool) {
-					if ok && strings.TrimSpace(emailEntry.Text) != "" {
-						name := strings.TrimSpace(nameEntry.Text)
-						if name == "" {
-							name = "Google User"
+			signInBtn := widget.NewButtonWithIcon("Sign in to Sync Across Devices", theme.AccountIcon(), func() {
+				activeCfg := auth.ResolveConfig(a.Preferences())
+				if strings.TrimSpace(activeCfg.ClientID) == "" {
+					dialog.ShowInformation("OAuth Client ID Required",
+						"Expand 'OAuth Client ID Configuration' below and enter your Google Cloud OAuth Client ID (see documents/02_SETUP_AND_INSTALLATION.md), or continue using Mendu: IdeaMapper 100% offline in Guest Mode.", w)
+					return
+				}
+
+				var manualDlg dialog.Dialog
+				_, expectedState, verifier, redirectURI, err := auth.LaunchOAuthFlow(a, activeCfg, func(sess *auth.Session, flowErr error) {
+					fyne.Do(func() {
+						if manualDlg != nil {
+							manualDlg.Hide()
 						}
-						api.SaveSignedInUser(a.Preferences(), name, strings.TrimSpace(emailEntry.Text), "oauth_token_active")
+						if flowErr != nil {
+							dialog.ShowError(fmt.Errorf("google sign-in failed: %w", flowErr), w)
+							return
+						}
+						auth.SaveSession(a.Preferences(), sess)
 						refreshCloudSection()
-						dialog.ShowInformation("Sign-In Successful", "Signed in as "+emailEntry.Text, w)
-					}
-				}, w)
-				d.Show()
+						if OnPostSignInSync != nil {
+							OnPostSignInSync(a, w)
+						} else {
+							dialog.ShowInformation("Sign-In Successful", "Signed in as "+sess.Email, w)
+						}
+					})
+				})
+				if err != nil {
+					dialog.ShowError(err, w)
+					return
+				}
+
+				if !storage.IsWebRuntime() {
+					codeEntry := widget.NewEntry()
+					codeEntry.SetPlaceHolder("Optional: paste redirect URL or code if browser didn't auto-return")
+					manualDlg = dialog.NewCustomConfirm("Waiting for Google Sign-In...", "Complete Sign-In", "Cancel", container.NewVBox(
+						widget.NewLabel("Your browser opened Google Sign-In. Desktop completes automatically via loopback; on Android paste the redirect code below:"),
+						codeEntry,
+					), func(ok bool) {
+						if !ok || strings.TrimSpace(codeEntry.Text) == "" {
+							return
+						}
+						code, pErr := auth.ParseCallbackInput(codeEntry.Text, expectedState)
+						if pErr != nil {
+							dialog.ShowError(pErr, w)
+							return
+						}
+						go func() {
+							sess, exErr := auth.ExchangeCodeForToken(context.Background(), activeCfg, code, verifier, redirectURI)
+							fyne.Do(func() {
+								if exErr != nil {
+									dialog.ShowError(exErr, w)
+									return
+								}
+								auth.SaveSession(a.Preferences(), sess)
+								refreshCloudSection()
+								if OnPostSignInSync != nil {
+									OnPostSignInSync(a, w)
+								}
+							})
+						}()
+					}, w)
+					manualDlg.Resize(fyne.NewSize(420, 220))
+					manualDlg.Show()
+				}
 			})
+			signInBtn.Importance = widget.HighImportance
 			cloudBox.Add(signInBtn)
 		}
 
-		driveSyncBtn := widget.NewButtonWithIcon("Sync to Google Drive", theme.StorageIcon(), func() {
-			dialog.ShowInformation("Google Drive Cloud Sync — Coming Soon",
-				"Automatic cloud sync to your private Google Drive AppData folder is coming in the next update. Your data is currently protected via Daily Local & SQLite Backups.", w)
+		driveSyncBtn := widget.NewButtonWithIcon("Sync to Google Drive Now", theme.StorageIcon(), func() {
+			if OnManualSyncPressed != nil {
+				OnManualSyncPressed(a, w)
+				return
+			}
+			dialog.ShowInformation("Cloud Sync Ready", "Sign in above to synchronize your encrypted local graph with Google Drive AppData.", w)
 		})
 		cloudBox.Add(driveSyncBtn)
+		cloudBox.Add(oauthConfigAccordion)
 		cloudBox.Refresh()
 	}
 
 	refreshCloudSection()
 
-	driveCard := widget.NewCard("Google Drive Cloud Sync", "Connect Google Drive AppData storage", cloudBox)
+	driveCard := widget.NewCard("Account & Cross-Device Cloud Sync (Optional)", "Private Google Drive AppData sync across Android, Desktop & Web", cloudBox)
 	vbox.Add(driveCard)
 	vbox.Add(widget.NewSeparator())
 

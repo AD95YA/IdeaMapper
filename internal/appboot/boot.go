@@ -85,6 +85,8 @@ func Run(target Target) {
 		w.SetContent(ui.BuildMainTabs(a, w))
 	})
 
+	checkWebOAuthCallback(a, w)
+
 	w.ShowAndRun()
 }
 

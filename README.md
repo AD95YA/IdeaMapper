@@ -11,6 +11,10 @@
 > **Map your thoughts, preserve your memories, and connect the sparks of your mind.**  
 > IdeaMapper is an offline-first personal knowledge management, mind mapping, and memory journaling application built with **Go** and **Fyne**, enhanced with **Google Gemini 2.5 Flash AI**, and developed end-to-end using the **Antigravity IDE**.
 
+<p align="left">
+  <a href="https://www.buymeacoffee.com/abhokarikar"><img src="https://img.buymeacoffee.com/button-api/?text=Buy me a chai (no pressure!)&emoji=🍵&slug=abhokarikar&button_colour=5F7FFF&font_colour=ffffff&font_family=Comic&outline_colour=000000&coffee_colour=FFDD00" /></a>
+</p>
+
 ---
 
 ## 📖 Table of Contents
@@ -304,4 +308,8 @@ This project is licensed under the MIT License — see your repository license c
 <p align="center">
   <b>Built with ❤️ using Go, Fyne, and Antigravity IDE.</b><br>
   <i>Never lose a great idea or a treasured memory again.</i>
+</p>
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/abhokarikar"><img src="https://img.buymeacoffee.com/button-api/?text=Buy me a chai (no pressure!)&emoji=🍵&slug=abhokarikar&button_colour=5F7FFF&font_colour=ffffff&font_family=Comic&outline_colour=000000&coffee_colour=FFDD00" /></a>
 </p>

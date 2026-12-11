@@ -536,11 +536,8 @@ func (nm *NavigationManager) updateHeaderLocked() {
 		nm.backBtn.Enable()
 		nm.homeBtn.Enable()
 
-		homeCrumb := widget.NewButtonWithIcon(nm.activeRootCrumb, theme.HomeIcon(), func() {
-			SafeAction(nm.window, "nav.BreadcrumbHome", func() { nm.ResetToRoot() })
-		})
-		homeCrumb.Importance = widget.LowImportance
-		nm.breadcrumbBox.Add(homeCrumb)
+		rootCrumb := widget.NewLabel(nm.activeRootCrumb)
+		nm.breadcrumbBox.Add(rootCrumb)
 
 		currentEntry := nm.stack[len(nm.stack)-1]
 		crumbs := currentEntry.Breadcrumbs

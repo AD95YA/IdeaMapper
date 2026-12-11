@@ -36,14 +36,7 @@ func ShowMemoryDetail(a fyne.App, w fyne.Window, memoryID string, onBack func())
 			return
 		}
 
-		// Top Bar
-		backBtn := widget.NewButtonWithIcon("Back", theme.NavigateBackIcon(), func() {
-			SafeAction(w, "memory_detail.Back", func() {
-				diaglog.Info("ui", "memory detail Back button clicked", "memoryID", memoryID)
-				nav.Pop()
-			})
-		})
-
+		// Top Bar (uses persistent NavigationManager header for Back/Home)
 		var starIcon fyne.Resource
 		starText := "Regular"
 		if mem.IsImportant {
@@ -87,7 +80,7 @@ func ShowMemoryDetail(a fyne.App, w fyne.Window, memoryID string, onBack func())
 		})
 
 		actionsBox := container.NewHBox(importantBtn, editBtn, deleteBtn)
-		topBar := container.NewBorder(nil, nil, backBtn, actionsBox, widget.NewLabelWithStyle(mem.Title, fyne.TextAlignCenter, fyne.TextStyle{Bold: true}))
+		topBar := container.NewBorder(nil, nil, nil, actionsBox, widget.NewLabelWithStyle(mem.Title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
 
 		// Body Content
 		body := container.NewVBox()

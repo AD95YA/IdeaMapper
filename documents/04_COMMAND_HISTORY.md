@@ -238,3 +238,12 @@
 - **Command:** `./scripts/build_v3_all.sh v3`
 - **Exit Code:** `0`
 - **Summary:** Added w.SetMaster(), explicit SetCloseIntercept/SetOnClosed logging, Ctrl+Q graceful exit shortcut, Settings Exit button, and Ctrl+Q unit test; rebuilt V3 Linux/Web/Android targets.
+
+### [2026-12-11T14:07:52Z] Multi-Platform Build (v3)
+- **Command:** `./scripts/build_v3_all.sh v3`
+- **Artifacts:** Desktop (`releases/ideamapper-v3-linux-amd64`), Web (`releases/ideamapper-v3-web/`), Android (`releases/ideamapper-v3.apk`)
+
+### [2026-12-11T14:08:01Z] Command Execution
+- **Command:** `./scripts/build_v3_all.sh v3`
+- **Exit Code:** `0`
+- **Summary:** Removed duplicate Home breadcrumb icon and detail Back buttons so only 1 Back icon button and 1 Home icon button exist; removed redundant documents/01_GAME_DESIGN_AND_ROADMAP.md and renamed legacy log to 05_LEGACY_COMMANDS_AND_CHANGES.md; rebuilt V3 targets.

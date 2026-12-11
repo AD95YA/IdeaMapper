@@ -38,14 +38,7 @@ func ShowIdeaDetail(a fyne.App, w fyne.Window, ideaID string, onBack func()) {
 			return
 		}
 
-		// Top Bar
-		backBtn := widget.NewButtonWithIcon("Back", theme.NavigateBackIcon(), func() {
-			SafeAction(w, "idea_detail.Back", func() {
-				diaglog.Info("ui", "idea detail Back button clicked", "ideaID", ideaID)
-				nav.Pop()
-			})
-		})
-
+		// Top Bar (uses persistent NavigationManager header for Back/Home)
 		var starIcon fyne.Resource
 		starText := "Regular"
 		if idea.IsImportant {
@@ -95,7 +88,7 @@ func ShowIdeaDetail(a fyne.App, w fyne.Window, ideaID string, onBack func()) {
 		})
 
 		actionsBox := container.NewHBox(importantBtn, editBtn, aiBtn, deleteBtn)
-		topBar := container.NewBorder(nil, nil, backBtn, actionsBox, widget.NewLabelWithStyle(idea.Title, fyne.TextAlignCenter, fyne.TextStyle{Bold: true}))
+		topBar := container.NewBorder(nil, nil, nil, actionsBox, widget.NewLabelWithStyle(idea.Title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
 
 		// Body Content
 		body := container.NewVBox()

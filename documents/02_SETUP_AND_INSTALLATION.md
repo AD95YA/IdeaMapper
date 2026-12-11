@@ -53,17 +53,17 @@ go run ./cmd/desktop
 fyne serve --src ./cmd/web --http-port 8080
 
 # Option B: Compile static WASM bundle + serve locally
-./scripts/build_v3_all.sh v3
-python3 -m http.server -d releases/ideamapper-v3-web 8080
+./scripts/build_release_all.sh v0.6
+python3 -m http.server -d releases/ideamapper-v0.6-web 8080
 ```
 Then open `http://localhost:8080`. All notes are persisted immediately to browser `localStorage` and `IndexedDB`.
 
-### Build All V3 Targets (Android + Desktop + Web)
+### Build All `v0.6` Targets (Android + Desktop + Web)
 ```bash
-chmod +x scripts/build_v3_all.sh
-./scripts/build_v3_all.sh v3
+chmod +x scripts/build_release_all.sh
+./scripts/build_release_all.sh v0.6
 ```
-*Note: Cross-compiling the Windows `.exe` from Linux requires `sudo apt install -y gcc-mingw-w64-x86-64` (`scripts/build_v3_all.sh` builds it automatically when present).*
+*Note: Cross-compiling the Windows `.exe` from Linux requires `sudo apt install -y gcc-mingw-w64-x86-64` (`scripts/build_release_all.sh` builds it automatically when present).*
 
 ### Desktop Keyboard Shortcuts
 - `Esc` / `Alt+Left`: Navigate Back one level

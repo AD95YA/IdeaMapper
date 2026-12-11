@@ -54,7 +54,7 @@ func Run(target Target) {
 	_ = diaglog.Initialize(storageDir)
 	defer diaglog.Default().Close()
 
-	diaglog.Info("boot", "starting IdeaMapper V3", "target", string(target), "storageDir", storageDir)
+	diaglog.Info("boot", "starting Mendu: IdeaMapper", "version", models.AppVersion, "target", string(target), "storageDir", storageDir)
 
 	if err := db.Initialize(storageDir); err != nil {
 		diaglog.Error("boot", "database init failed", "err", err)

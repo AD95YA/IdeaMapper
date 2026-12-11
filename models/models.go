@@ -2,6 +2,13 @@ package models
 
 import "time"
 
+const (
+	// AppVersion identifies the unified release version across Android, Desktop, and Web.
+	AppVersion = "v0.6"
+	// AppSemVer provides the semantic version passed to mobile/desktop packagers.
+	AppSemVer = "0.6.0"
+)
+
 // Idea captures a creative concept or topic. Fields are ordered from largest alignment
 // (pointers/slices/strings/int64) down to bool to minimize struct padding overhead.
 type Idea struct {

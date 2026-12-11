@@ -42,6 +42,10 @@
 > *"the part of the UI circled in Red doesn't work. The app freezes completely after using it. Tried it in Desktop and Web versions both. Add logs to the entire application including UI components... Also add panic recovery and appropriate error handling with custom errors as per the HTTP responses / type of error."*
 - **Outcome:** Diagnosed and fixed re-entrant mutex deadlock in `NavigationManager` (`Pop`, `PopToLevel`, `ResetToRoot`), eliminated destructive root tab rebuilds in `OnBack`, deduplicated breadcrumbs, added `internal/apperr` typed HTTP/domain errors, `internal/diaglog/recover.go` panic recovery (`RecoverPanic`, `RunSafely`, `GoSafely`), UI `SafeAction`/`ShowAppError`, full application & UI trace logging, and an in-app Settings Diagnostic Log inspector.
 
+### Prompt 11: Consolidated `v0.6` Test Audience Release (Phase 15)
+> *"This is a good enough working version to be released as an test audience release. Lets remove all the previous version numbers v1, v2 ,v3 and lets make this the v0.6 combine all the previous versions into this v0.6"*
+- **Outcome:** Unified all prior version numbers (`v1`, `v2`, `v3`) into a single cohesive **`v0.6` (Test Audience Release)** across `models.AppVersion`, in-app Settings diagnostics/statistics, `scripts/build_release_all.sh`, `releases/ideamapper-v0.6*`, `README.md`, `.agent/rules/`, and `documents/`. Removed stale `v1`/`v2`/`v3` artifacts cleanly.
+
 ---
 
 ## 2. Key Architectural Decisions & Trade-Offs

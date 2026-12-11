@@ -29,7 +29,7 @@
 
 ## 5. Living Documentation & Auto-Updated Command History (`documents/`)
 - Maintain a `documents/` folder in the workspace root containing:
-  - `documents/01_APP_DESIGN_AND_ROADMAP.md` — Full app concept, V1 MVP scope (Ideas, Memories, recursive MetaData, InterLinks, Gemini AI, JSON backup), and detailed V2/V3 backlog.
+  - `documents/01_APP_DESIGN_AND_ROADMAP.md` — Full app concept, unified `v0.6` Test Audience Release scope (Ideas, Memories, recursive MetaData, InterLinks, Mind Map, Daily Backups, OAuth & Cloud Sync, WebAssembly), and post-`v0.6` / `v1.0` backlog.
   - `documents/02_SETUP_AND_INSTALLATION.md` — WSL2, Go, Fyne graphics dependencies, Android SDK (API 34) & NDK r26d setup steps, installed tool versions, and build commands (`go run`, `go build`, `./build_apk.sh`).
   - `documents/03_PROMPTS_AND_DECISIONS.md` — Archive of design prompts, title/package decisions, architectural refactors (polymorphic metadata, recursive SQLite cascade triggers, ModernC pure Go driver), and the Anti-Greed Mindly alternative manifesto.
   - `documents/04_COMMAND_HISTORY.md` — **MANDATORY AUTO-UPDATE:** After every agent turn or terminal execution, append a timestamped entry logging the exact shell commands executed, flags/parameters passed, exit status, and brief summary of files modified since the inception of the project.

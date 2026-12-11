@@ -256,3 +256,12 @@
 - **Command:** `./scripts/build_v3_all.sh v3`
 - **Exit Code:** `0`
 - **Summary:** Added internal/locale POSIX locale normalization (C/C.UTF-8/POSIX -> en_US.UTF-8) before Fyne lang.init() in all entrypoints and UI/API packages; verified zero Fyne locale errors and rebuilt V3 targets.
+
+### [2026-12-11T14:22:43Z] Multi-Platform Build (v0.6)
+- **Command:** `./scripts/build_release_all.sh v0.6`
+- **Artifacts:** Desktop (`releases/ideamapper-v0.6-linux-amd64`), Web (`releases/ideamapper-v0.6-web/`), Android (`releases/ideamapper-v0.6.apk`)
+
+### [2026-12-11T14:23:13Z] Command Execution
+- **Command:** `./scripts/build_release_all.sh v0.6 && go test -race -count=1 ./...`
+- **Exit Code:** `0`
+- **Summary:** Consolidated all v1/v2/v3 capabilities and fixes into unified v0.6 Test Audience Release across code, docs, scripts, and releases/ (ideamapper-v0.6.apk, ideamapper-v0.6-linux-amd64, ideamapper-v0.6-web/).

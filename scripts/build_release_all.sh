@@ -2,12 +2,16 @@
 set -euo pipefail
 
 # ==============================================================================
-# Mendu: IdeaMapper V3 — Multi-Platform Build & Release Pipeline
+# Mendu: IdeaMapper — Multi-Platform Release Builder (v0.6 Test Audience)
 # Produces Android (.apk), Desktop (Linux / Windows), and WebAssembly (.wasm)
-# Usage: ./scripts/build_v3_all.sh [version]   (default: v3)
+# Usage: ./scripts/build_release_all.sh [version]   (default: v0.6)
 # ==============================================================================
 
-VERSION="${1:-v3}"
+VERSION="${1:-v0.6}"
+SEMVER="${VERSION#v}"
+if [[ "$SEMVER" =~ ^[0-9]+\.[0-9]+$ ]]; then
+    SEMVER="${SEMVER}.0"
+fi
 APP_DISPLAY_NAME="IdeaMapper"
 PKG_NAME="com.antigravity.ideamemoryapp"
 ICON_FILE="Icon.png"
@@ -18,7 +22,7 @@ CMD_HISTORY_FILE="documents/04_COMMAND_HISTORY.md"
 export PATH="$PATH:/usr/local/go/bin:$HOME/go/bin"
 
 echo "=========================================================="
-echo "  ${APP_DISPLAY_NAME} (${VERSION}) — Multi-Platform Build"
+echo "  ${APP_DISPLAY_NAME} (${VERSION} / ${SEMVER}) — Multi-Platform Build"
 echo "=========================================================="
 
 mkdir -p "$RELEASE_DIR" "$WEB_BUNDLE_DIR"
@@ -42,13 +46,13 @@ if [ -n "$WASM_EXEC_SRC" ]; then
     cp -f "$WASM_EXEC_SRC" "${WEB_BUNDLE_DIR}/wasm_exec.js"
 fi
 
-cat << 'HTML_EOF' > "${WEB_BUNDLE_DIR}/index.html"
+cat << HTML_EOF > "${WEB_BUNDLE_DIR}/index.html"
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Mendu: IdeaMapper</title>
+  <title>Mendu: IdeaMapper (${VERSION})</title>
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0f172a; overflow: hidden; font-family: system-ui, sans-serif; color: #e2e8f0; }
     #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #0f172a; z-index: 10; }
@@ -58,7 +62,7 @@ cat << 'HTML_EOF' > "${WEB_BUNDLE_DIR}/index.html"
 </head>
 <body>
   <div id="loading">
-    <h2>🧠 Mendu: IdeaMapper</h2>
+    <h2>🧠 Mendu: IdeaMapper ${VERSION}</h2>
     <p>Loading WebAssembly Knowledge Graph...</p>
   </div>
   <script>
@@ -105,7 +109,7 @@ ANDROID_APK="${RELEASE_DIR}/ideamapper-${VERSION}.apk"
 if command -v fyne &> /dev/null && [ -n "${ANDROID_NDK_HOME:-}" ]; then
     ICON_FLAG=()
     [ -f "$ICON_FILE" ] && ICON_FLAG=(-icon "$ICON_FILE")
-    fyne package -os android -appID "$PKG_NAME" -name "$APP_DISPLAY_NAME" "${ICON_FLAG[@]}"
+    fyne package -os android -appID "$PKG_NAME" -name "$APP_DISPLAY_NAME" -appVersion "$SEMVER" "${ICON_FLAG[@]}"
     if [ -f "${APP_DISPLAY_NAME}.apk" ]; then
         mv -f "${APP_DISPLAY_NAME}.apk" "$ANDROID_APK"
         echo "✔ Android APK ready -> ${ANDROID_APK} ($(du -h "$ANDROID_APK" | cut -f1))"
@@ -120,13 +124,13 @@ if [ -f "$CMD_HISTORY_FILE" ]; then
     cat << EOF >> "$CMD_HISTORY_FILE"
 
 ### [${TIMESTAMP}] Multi-Platform Build (${VERSION})
-- **Command:** \`./scripts/build_v3_all.sh ${VERSION}\`
+- **Command:** \`./scripts/build_release_all.sh ${VERSION}\`
 - **Artifacts:** Desktop (\`${LINUX_BIN}\`), Web (\`${WEB_BUNDLE_DIR}/\`), Android (\`${ANDROID_APK}\`)
 EOF
 fi
 
 echo "=========================================================="
-echo "✔ V3 Multi-Platform Pipeline Complete!"
+echo "✔ ${APP_DISPLAY_NAME} (${VERSION}) Test Audience Pipeline Complete!"
 echo "  Web Local Serve: python3 -m http.server -d \"${WEB_BUNDLE_DIR}\" 8080"
 echo "  Desktop Run    : ./${LINUX_BIN}"
 echo "  Android Install: adb install -r \"${ANDROID_APK}\""

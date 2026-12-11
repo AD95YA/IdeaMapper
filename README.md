@@ -1,5 +1,6 @@
-# IdeaMapper 💡🧠💭
+# Mendu: IdeaMapper `v0.6` (Test Audience Release) 💡🧠💭
 
+[![Release](https://img.shields.io/badge/Release-v0.6%20(Test%20Audience)-10B981?style=for-the-badge)](#)
 [![Developed with Antigravity IDE](https://img.shields.io/badge/Developed%20with-Antigravity%20IDE-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://deepmind.google)
 [![Go Version](https://img.shields.io/badge/Go-1.22+-00ADD8?style=for-the-badge&logo=go&logoColor=white)](https://golang.org)
 [![Fyne GUI](https://img.shields.io/badge/GUI-Fyne%20v2-29BEB0?style=for-the-badge)](https://fyne.io)
@@ -182,26 +183,33 @@ idea_app/
 
 ```bash
 idea_app/
-├── Icon.png                 # 512x512 app branding icon
-├── IdeaMapper.apk           # Generated Android APK (built via ./build_apk.sh)
-├── build_apk.sh             # Interactive / automated Android NDK & SDK packager
-├── go.mod                   # Go module definition
-├── go.sum                   # Dependency checksums
-├── main.go                  # Application lifecycle and window orchestration
-├── ai/
-│   └── gemini.go            # Gemini 2.5 Flash client and prompt generation logic
-├── api/
-│   ├── gdrive.go            # Backup serialization, deserialization & cloud sync
-│   └── gdrive_test.go       # Backup payload round-trip unit tests
-├── db/
-│   ├── database.go          # SQLite schema, indexes, and recursive delete triggers
-│   ├── idea_repo.go         # Idea CRUD operations
-│   ├── memory_repo.go       # Memory CRUD operations
-│   ├── link_repo.go         # InterLink CRUD operations
-│   ├── metadata_repo.go     # Recursive multi-level MetaData operations
-│   └── repository_test.go   # DB transactions, cascades, and recursive trigger tests
-├── docs/
-│   └── COMMANDS_AND_CHANGES.md  # Comprehensive chronological architecture log
+├── releases/
+│   ├── ideamapper-v0.6.apk          # Built Android APK (local artifact)
+│   ├── ideamapper-v0.6-linux-amd64  # Built Linux Desktop binary (local artifact)
+│   └── ideamapper-v0.6-web/         # Compiled WebAssembly bundle (local artifact)
+├── scripts/
+│   ├── build_release_all.sh         # Multi-platform v0.6 builder (Android + Desktop + Web)
+│   └── log_command.sh               # Living command history logger
+├── go.mod                           # Go module definition
+├── go.sum                           # Dependency checksums
+├── main.go                          # Mobile / default entrypoint
+├── cmd/
+│   ├── desktop/main.go              # Desktop entrypoint
+│   └── web/main.go                  # WebAssembly (js/wasm) entrypoint
+├── internal/
+│   ├── appboot/                     # Shared bootstrap, shortcuts, close/quit lifecycle
+│   ├── apperr/                      # Typed HTTP & domain error classification
+│   ├── auth/                        # Optional Google OAuth 2.0 PKCE + session restore
+│   ├── diaglog/                     # Bounded rotating logger (<=512 KB) & panic recovery
+│   ├── locale/                      # POSIX C/C.UTF-8 locale normalization
+│   ├── storage/                     # StorageProvider (SQLite native + WASM localStorage/IndexedDB)
+│   └── sync/                        # Bidirectional Drive appDataFolder LWW + tombstones sync
+├── documents/
+│   ├── 01_APP_DESIGN_AND_ROADMAP.md # Unified v0.6 feature spec & v1.0 roadmap
+│   ├── 02_SETUP_AND_INSTALLATION.md # Setup, Web serve, Android NDK & OAuth guide
+│   ├── 03_PROMPTS_AND_DECISIONS.md  # Architectural Decision Records
+│   ├── 04_COMMAND_HISTORY.md        # Auto-updated chronological command log
+│   └── 05_LEGACY_COMMANDS_AND_CHANGES.md
 ├── models/
 │   ├── models.go            # Domain structs (Idea, Memory, InterLink, MetaData)
 │   └── uuid.go              # Crypto-grade random UUID generator
@@ -231,68 +239,36 @@ sudo apt update
 sudo apt install -y libgl1-mesa-dev xorg-dev gcc
 ```
 
-### Run on Desktop (Linux / macOS / Windows)
+### Run on Desktop / Web / Build Release `v0.6`
 
-Clone the repository and launch the app in desktop testing mode:
+Clone the repository and launch or package **v0.6**:
 
 ```bash
-# Navigate to workspace
-cd idea_app
+# Desktop (Linux / macOS / Windows)
+go run ./cmd/desktop
 
-# Fetch dependencies
-go mod download
+# WebAssembly (browser localStorage + IndexedDB persistence)
+fyne serve --src ./cmd/web --http-port 8080
 
-# Run directly
-go run main.go
+# Build all v0.6 artifacts (Desktop, Web, Android)
+./scripts/build_release_all.sh v0.6
 ```
-
-To build a standalone desktop executable:
-```bash
-go build -o idea_app main.go
-./idea_app
-```
-
-> **Tip**: On desktop, the window initializes in a convenient 400×700 mobile viewport for responsive testing, but can be resized freely.
 
 ### Run Unit Tests
 
-Execute the comprehensive test suite verifying the database triggers, cascade deletes, and JSON backup integrity:
+Execute the race-enabled unit test suite and WebAssembly static checks:
 
 ```bash
-go test -v ./...
+go test -v -race ./...
+CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai
 ```
 
-Expected output:
+### Install Android APK (`v0.6`)
+
+After running `./scripts/build_release_all.sh v0.6`:
+```bash
+adb install -r releases/ideamapper-v0.6.apk
 ```
-=== RUN   TestGenerateAndImportBackupBlob
---- PASS: TestGenerateAndImportBackupBlob (0.01s)
-=== RUN   TestMainDB
---- PASS: TestMainDB (0.01s)
-PASS
-ok      idea_app/api
-ok      idea_app/db
-```
-
-### Build Android APK
-
-IdeaMapper includes an automated build script (`build_apk.sh`) that checks for the Android SDK, Android NDK, and Fyne CLI:
-
-1. **Ensure Android SDK & NDK are installed** (API 34 + NDK r26d recommended):
-   ```bash
-   export ANDROID_HOME="$HOME/Android/Sdk"
-   export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
-   export PATH="$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools"
-   ```
-
-2. **Run the build script**:
-   ```bash
-   ./build_apk.sh
-   ```
-
-3. **Install to your Android phone / tablet**:
-   ```bash
-   adb install -r IdeaMapper.apk
-   ```
 
 ---
 

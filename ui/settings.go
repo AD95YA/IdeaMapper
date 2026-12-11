@@ -396,8 +396,8 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	memories, _ := db.GetAllMemories()
 	links, _ := db.GetAllInterLinks()
 
-	statsLabel := widget.NewLabel(fmt.Sprintf("Total Ideas: %d   |   Total Memories: %d   |   Total InterLinks: %d",
-		len(ideas), len(memories), len(links)))
+	statsLabel := widget.NewLabel(fmt.Sprintf("Version: %s (Test Audience Release)\nTotal Ideas: %d   |   Total Memories: %d   |   Total InterLinks: %d",
+		models.AppVersion, len(ideas), len(memories), len(links)))
 	vbox.Add(widget.NewCard("System Statistics", "", statsLabel))
 	vbox.Add(widget.NewSeparator())
 

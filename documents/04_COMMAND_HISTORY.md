@@ -247,3 +247,12 @@
 - **Command:** `./scripts/build_v3_all.sh v3`
 - **Exit Code:** `0`
 - **Summary:** Removed duplicate Home breadcrumb icon and detail Back buttons so only 1 Back icon button and 1 Home icon button exist; removed redundant documents/01_GAME_DESIGN_AND_ROADMAP.md and renamed legacy log to 05_LEGACY_COMMANDS_AND_CHANGES.md; rebuilt V3 targets.
+
+### [2026-12-11T14:13:13Z] Multi-Platform Build (v3)
+- **Command:** `./scripts/build_v3_all.sh v3`
+- **Artifacts:** Desktop (`releases/ideamapper-v3-linux-amd64`), Web (`releases/ideamapper-v3-web/`), Android (`releases/ideamapper-v3.apk`)
+
+### [2026-12-11T14:13:23Z] Command Execution
+- **Command:** `./scripts/build_v3_all.sh v3`
+- **Exit Code:** `0`
+- **Summary:** Added internal/locale POSIX locale normalization (C/C.UTF-8/POSIX -> en_US.UTF-8) before Fyne lang.init() in all entrypoints and UI/API packages; verified zero Fyne locale errors and rebuilt V3 targets.

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	_ "idea_app/internal/locale"
+
 	"fmt"
 
 	"fyne.io/fyne/v2"

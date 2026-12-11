@@ -1,6 +1,8 @@
 package api
 
 import (
+	_ "idea_app/internal/locale"
+
 	"fyne.io/fyne/v2"
 
 	"idea_app/internal/auth"

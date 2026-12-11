@@ -1,6 +1,8 @@
 package appboot
 
 import (
+	_ "idea_app/internal/locale"
+
 	"context"
 	"log"
 	"os"

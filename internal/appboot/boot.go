@@ -37,6 +37,16 @@ func Run(target Target) {
 
 	a := app.NewWithID("com.antigravity.ideamemoryapp")
 	w := a.NewWindow("Mendu: IdeaMapper")
+	w.SetMaster()
+
+	w.SetCloseIntercept(func() {
+		diaglog.Info("boot", "window close requested -> closing window and quitting")
+		w.Close()
+		a.Quit()
+	})
+	w.SetOnClosed(func() {
+		diaglog.Info("boot", "main window closed cleanly")
+	})
 
 	storageDir := resolveStorageDir(a, target)
 	_ = diaglog.Initialize(storageDir)
@@ -155,6 +165,11 @@ func Run(target Target) {
 		runManualSync()
 	}
 	nav.SetOnSaveOrSync(runManualSync)
+	nav.SetOnQuit(func() {
+		diaglog.Info("boot", "Ctrl+Q / Exit invoked -> closing window and quitting")
+		w.Close()
+		a.Quit()
+	})
 
 	w.SetContent(ui.BuildMainTabs(a, w))
 

@@ -431,5 +431,20 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	)
 	vbox.Add(debugCard)
 
+	if !storage.IsWebRuntime() {
+		vbox.Add(widget.NewSeparator())
+		exitBtn := widget.NewButtonWithIcon("Exit Mendu: IdeaMapper (Ctrl+Q)", theme.LogoutIcon(), func() {
+			diaglog.Info("ui", "Exit button pressed in Settings")
+			if w != nil {
+				w.Close()
+			}
+			if a != nil {
+				a.Quit()
+			}
+		})
+		exitBtn.Importance = widget.DangerImportance
+		vbox.Add(exitBtn)
+	}
+
 	return container.NewVScroll(vbox)
 }

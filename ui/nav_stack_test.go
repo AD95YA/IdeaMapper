@@ -159,6 +159,15 @@ func TestNavigationManager_DesktopWebShortcutsAndHeaderBadges(t *testing.T) {
 		t.Fatalf("expected Ctrl+S to invoke OnSaveOrSync once, got %d", syncTriggered)
 	}
 
+	// Verify Ctrl+Q triggers registered quit callback
+	quitTriggered := 0
+	nm.SetOnQuit(func() {
+		quitTriggered++
+	})
+	if !nm.HandleShortcut(true, false, fyne.KeyQ) || quitTriggered != 1 {
+		t.Fatalf("expected Ctrl+Q to invoke OnQuit once, got %d", quitTriggered)
+	}
+
 	// Verify header badge updates
 	nm.UpdateSyncBadge(models.SyncStatusSynced, "")
 	if nm.SyncBadgeText() != "☁ Synced" {

@@ -39,6 +39,7 @@ type NavigationManager struct {
 	stack            []NavEntry
 	onTabSelected    func(int)
 	onSaveOrSync     func()
+	onQuit           func()
 	activeRootCrumb  string
 	shortcutsBound   bool
 }
@@ -164,6 +165,9 @@ func (nm *NavigationManager) setupKeyInterception() {
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyS, Modifier: fyne.KeyModifierControl}, func(_ fyne.Shortcut) {
 		SafeAction(nm.window, "nav.CtrlS", func() { nm.TriggerSyncOrBackup() })
 	})
+	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyQ, Modifier: fyne.KeyModifierControl}, func(_ fyne.Shortcut) {
+		SafeAction(nm.window, "nav.CtrlQ", func() { nm.TriggerQuit() })
+	})
 
 	tabKeys := []fyne.KeyName{fyne.Key1, fyne.Key2, fyne.Key3, fyne.Key4}
 	for idx, keyName := range tabKeys {
@@ -200,6 +204,9 @@ func (nm *NavigationManager) HandleShortcut(ctrl, alt bool, key fyne.KeyName) bo
 		return true
 	case ctrl && key == fyne.KeyS:
 		nm.TriggerSyncOrBackup()
+		return true
+	case ctrl && key == fyne.KeyQ:
+		nm.TriggerQuit()
 		return true
 	default:
 		return false
@@ -262,6 +269,29 @@ func (nm *NavigationManager) SetOnSaveOrSync(fn func()) {
 	nm.mu.Lock()
 	nm.onSaveOrSync = fn
 	nm.mu.Unlock()
+}
+
+// SetOnQuit registers the handler invoked by Ctrl+Q to gracefully close the app window.
+func (nm *NavigationManager) SetOnQuit(fn func()) {
+	nm.mu.Lock()
+	nm.onQuit = fn
+	nm.mu.Unlock()
+}
+
+// TriggerQuit invokes the registered quit callback (or closes the window directly).
+func (nm *NavigationManager) TriggerQuit() {
+	diaglog.Info("ui", "graceful app exit triggered")
+	nm.mu.Lock()
+	fn := nm.onQuit
+	win := nm.window
+	nm.mu.Unlock()
+	if fn != nil {
+		fn()
+		return
+	}
+	if win != nil {
+		win.Close()
+	}
 }
 
 // TriggerSyncOrBackup runs the registered save/sync callback, or falls back to Settings.

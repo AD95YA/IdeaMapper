@@ -70,6 +70,7 @@ chmod +x scripts/build_v3_all.sh
 - `Alt+Home`: Jump to Root Tabs
 - `Ctrl+1` .. `Ctrl+4`: Switch tabs (`Ideas`, `Memories`, `Mind Map`, `Settings`)
 - `Ctrl+S`: Sync Cloud (if signed in) or run Local Snapshot Backup
+- `Ctrl+Q`: Graceful window close & application exit (Desktop)
 
 ### Run Complete Unit Test Suite & WASM Vet
 ```bash

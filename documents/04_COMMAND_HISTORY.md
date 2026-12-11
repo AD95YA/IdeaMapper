@@ -229,3 +229,12 @@
 - **Command:** `go test -v -race -count=1 ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./... && ./scripts/build_v3_all.sh v3`
 - **Exit Code:** `0`
 - **Summary:** Fixed re-entrant NavigationManager mutex deadlock on Back/Home buttons, deduplicated breadcrumbs, added internal/apperr HTTP/domain error types, added panic recovery (RecoverPanic/RunSafely/GoSafely), instrumented UI + core subsystems with diaglog + Settings debug viewer, and rebuilt Desktop/Web/Android V3 packages.
+
+### [2026-12-11T14:05:27Z] Multi-Platform Build (v3)
+- **Command:** `./scripts/build_v3_all.sh v3`
+- **Artifacts:** Desktop (`releases/ideamapper-v3-linux-amd64`), Web (`releases/ideamapper-v3-web/`), Android (`releases/ideamapper-v3.apk`)
+
+### [2026-12-11T14:05:40Z] Command Execution
+- **Command:** `./scripts/build_v3_all.sh v3`
+- **Exit Code:** `0`
+- **Summary:** Added w.SetMaster(), explicit SetCloseIntercept/SetOnClosed logging, Ctrl+Q graceful exit shortcut, Settings Exit button, and Ctrl+Q unit test; rebuilt V3 Linux/Web/Android targets.

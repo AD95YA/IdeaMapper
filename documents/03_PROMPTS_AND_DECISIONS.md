@@ -38,6 +38,10 @@
 > *"/plan Upgrade our existing V1 & V2 codebase of 'Mendu: IdeaMapper' to V3 covering Multi-Platform targets (Desktop + Web/WASM + Android), Optional Cross-Platform Google OAuth + Guest-to-Cloud Merge, and Cross-Device Cloud Persistence."*
 - **Outcome:** Delivered all 4 V3 milestones across `internal/storage`, `internal/diaglog`, `internal/auth`, `internal/sync`, `internal/appboot`, `cmd/desktop`, `cmd/web`, `mobile`, responsive UI shortcuts & pooled zoom/pan radial canvas, and `scripts/build_v3_all.sh`.
 
+### Prompt 10: Back/Home Navigation Freeze Fix, Full UI Logging & Panic Recovery (Phase 13)
+> *"the part of the UI circled in Red doesn't work. The app freezes completely after using it. Tried it in Desktop and Web versions both. Add logs to the entire application including UI components... Also add panic recovery and appropriate error handling with custom errors as per the HTTP responses / type of error."*
+- **Outcome:** Diagnosed and fixed re-entrant mutex deadlock in `NavigationManager` (`Pop`, `PopToLevel`, `ResetToRoot`), eliminated destructive root tab rebuilds in `OnBack`, deduplicated breadcrumbs, added `internal/apperr` typed HTTP/domain errors, `internal/diaglog/recover.go` panic recovery (`RecoverPanic`, `RunSafely`, `GoSafely`), UI `SafeAction`/`ShowAppError`, full application & UI trace logging, and an in-app Settings Diagnostic Log inspector.
+
 ---
 
 ## 2. Key Architectural Decisions & Trade-Offs
@@ -99,4 +103,12 @@
 - **Context:** Users must never be forced to log in, while opt-in cloud sync must work identically across Desktop loopback, Android custom URI, and Web redirect without bloating `.wasm` size.
 - **Decision:** Implemented optional RFC 7636 PKCE OAuth (`internal/auth`) with Guest Mode default and a 3-choice Guest-to-Account Merge dialog (`ui/merge_modal.go`). Implemented `DriveTransport` with `google.golang.org/api/drive/v3` on Native (`drive_native.go`) and lightweight REST `fetch` (`net/http`) on WASM (`drive_wasm.go`), paired with Last-Write-Wins + tombstone merge (`internal/sync/merge.go`) and 2s debounced mutation sync.
 - **Rationale:** Keeps guest/offline usage friction-free, minimizes `.wasm` binary size, and resolves multi-device edits deterministically without data loss.
+
+### ADR-11: Re-Entrant Navigation Lock Release, Custom `AppError` Classification & Panic Recovery
+- **Context:** Clicking Back (`<-`), Home (`⌂`), or `<- Back` in detail views froze Desktop and Web builds because `NavigationManager.Pop()` / `ResetToRoot()` / `PopToLevel()` invoked `OnBack` callbacks while still holding `nm.mu.Lock()`, and list callers passed `BuildMainTabs()` which re-entered `nm.SetOnTabSelected()` / `nm.SetRootView()`.
+- **Decision:**
+  1. Mutate stack state and detach callbacks under `nm.mu.Lock()`, then call `nm.mu.Unlock()` BEFORE triggering any `OnBack()` callbacks or widget refreshes.
+  2. Replace destructive full-tab rebuild `OnBack` closures with lightweight in-place `refreshList()` callbacks, and invoke `nav.Pop()` when deleting inside detail screens.
+  3. Introduced `internal/apperr` (`FromHTTPResponse`, `Classify`, `UserMessage`) and `internal/diaglog/recover.go` (`RecoverPanic`, `RunSafely`, `GoSafely`), wired across OAuth, Drive REST/SDK, Gemini AI, storage, and UI callbacks (`ui.SafeAction`, `ui.ShowAppError`), plus a live log inspector in Settings.
+- **Rationale:** Eliminates UI deadlocks on Desktop/Web/Android, prevents uncaught panics from crashing Fyne's event loop or WASM worker, and provides end-to-end execution traces across files, stderr, browser console, and in-app Settings.
 

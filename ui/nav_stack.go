@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
 
@@ -76,22 +77,34 @@ func NewNavigationManager(w fyne.Window) *NavigationManager {
 	nm.breadcrumbScroll = container.NewHScroll(nm.breadcrumbBox)
 
 	nm.backBtn = widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() {
-		nm.Pop()
+		SafeAction(nm.window, "nav.BackButton", func() {
+			diaglog.Info("ui", "top header Back button clicked", "depth", nm.Depth())
+			nm.Pop()
+		})
 	})
 	nm.backBtn.Importance = widget.LowImportance
 
 	nm.homeBtn = widget.NewButtonWithIcon("", theme.HomeIcon(), func() {
-		nm.ResetToRoot()
+		SafeAction(nm.window, "nav.HomeButton", func() {
+			diaglog.Info("ui", "top header Home button clicked", "depth", nm.Depth())
+			nm.ResetToRoot()
+		})
 	})
 	nm.homeBtn.Importance = widget.LowImportance
 
 	nm.syncBadge = widget.NewButton("⚪ Local", func() {
-		nm.TriggerSyncOrBackup()
+		SafeAction(nm.window, "nav.SyncBadge", func() {
+			diaglog.Info("ui", "header sync badge clicked")
+			nm.TriggerSyncOrBackup()
+		})
 	})
 	nm.syncBadge.Importance = widget.LowImportance
 
 	nm.accountBadge = widget.NewButton("👤 Guest", func() {
-		nm.SwitchTab(3) // Jump directly to Settings -> Account & Sync
+		SafeAction(nm.window, "nav.AccountBadge", func() {
+			diaglog.Info("ui", "header account badge clicked")
+			nm.SwitchTab(3)
+		})
 	})
 	nm.accountBadge.Importance = widget.LowImportance
 
@@ -106,7 +119,7 @@ func NewNavigationManager(w fyne.Window) *NavigationManager {
 	)
 
 	nm.contentContainer = container.NewStack()
-	nm.updateHeader()
+	nm.updateHeaderLocked()
 
 	if w != nil {
 		nm.setupKeyInterception()
@@ -132,35 +145,39 @@ func (nm *NavigationManager) setupKeyInterception() {
 	// Intercept Android hardware back / desktop Escape key
 	c.SetOnTypedKey(func(k *fyne.KeyEvent) {
 		if k != nil && k.Name == fyne.KeyEscape {
-			if nm.CanPop() {
-				nm.Pop()
-			}
+			SafeAction(nm.window, "nav.KeyEscape", func() {
+				if nm.CanPop() {
+					diaglog.Info("ui", "Escape / Hardware Back triggered Pop")
+					nm.Pop()
+				}
+			})
 		}
 	})
 
 	// Desktop & Web Keyboard Shortcuts
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyLeft, Modifier: fyne.KeyModifierAlt}, func(_ fyne.Shortcut) {
-		nm.Pop()
+		SafeAction(nm.window, "nav.AltLeft", func() { nm.Pop() })
 	})
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyHome, Modifier: fyne.KeyModifierAlt}, func(_ fyne.Shortcut) {
-		nm.ResetToRoot()
+		SafeAction(nm.window, "nav.AltHome", func() { nm.ResetToRoot() })
 	})
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyS, Modifier: fyne.KeyModifierControl}, func(_ fyne.Shortcut) {
-		nm.TriggerSyncOrBackup()
+		SafeAction(nm.window, "nav.CtrlS", func() { nm.TriggerSyncOrBackup() })
 	})
 
 	tabKeys := []fyne.KeyName{fyne.Key1, fyne.Key2, fyne.Key3, fyne.Key4}
 	for idx, keyName := range tabKeys {
 		tabIdx := idx
 		c.AddShortcut(&desktop.CustomShortcut{KeyName: keyName, Modifier: fyne.KeyModifierControl}, func(_ fyne.Shortcut) {
-			nm.SwitchTab(tabIdx)
+			SafeAction(nm.window, "nav.CtrlTab", func() { nm.SwitchTab(tabIdx) })
 		})
 	}
+	diaglog.Info("ui", "keyboard shortcuts bound successfully")
 }
 
-// HandleShortcut dispatches keyboard navigation/action commands deterministically
-// (also used directly in unit tests across platforms).
+// HandleShortcut dispatches keyboard navigation/action commands deterministically.
 func (nm *NavigationManager) HandleShortcut(ctrl, alt bool, key fyne.KeyName) bool {
+	diaglog.Info("ui", "shortcut dispatched", "ctrl", ctrl, "alt", alt, "key", string(key))
 	switch {
 	case key == fyne.KeyEscape && !ctrl && !alt:
 		return nm.Pop()
@@ -194,6 +211,7 @@ func (nm *NavigationManager) SwitchTab(tabIdx int) {
 	if tabIdx < 0 || tabIdx > 3 {
 		return
 	}
+	diaglog.Info("ui", "switching root tab", "tabIndex", tabIdx)
 	if nm.CanPop() {
 		nm.ResetToRoot()
 	}
@@ -208,37 +226,42 @@ func (nm *NavigationManager) SwitchTab(tabIdx int) {
 // SetRootView sets the base 4-tab container.
 func (nm *NavigationManager) SetRootView(root fyne.CanvasObject) {
 	nm.mu.Lock()
-	defer nm.mu.Unlock()
 	nm.rootView = root
-	if len(nm.stack) == 0 {
+	atRoot := len(nm.stack) == 0
+	if atRoot {
 		nm.contentContainer.Objects = []fyne.CanvasObject{root}
+	}
+	nm.updateHeaderLocked()
+	nm.mu.Unlock()
+
+	if atRoot {
 		nm.contentContainer.Refresh()
 	}
-	nm.updateHeader()
 }
 
 // SetActiveRootCrumb updates breadcrumbs when user changes root tabs.
 func (nm *NavigationManager) SetActiveRootCrumb(title string) {
+	diaglog.Info("ui", "active root tab changed", "tab", title)
 	nm.mu.Lock()
-	defer nm.mu.Unlock()
 	nm.activeRootCrumb = title
 	if len(nm.stack) == 0 {
-		nm.updateHeader()
+		nm.updateHeaderLocked()
 	}
+	nm.mu.Unlock()
 }
 
 // SetOnTabSelected registers a callback for switching root tabs.
 func (nm *NavigationManager) SetOnTabSelected(fn func(int)) {
 	nm.mu.Lock()
-	defer nm.mu.Unlock()
 	nm.onTabSelected = fn
+	nm.mu.Unlock()
 }
 
 // SetOnSaveOrSync registers the handler invoked by Ctrl+S or tapping the header Sync pill.
 func (nm *NavigationManager) SetOnSaveOrSync(fn func()) {
 	nm.mu.Lock()
-	defer nm.mu.Unlock()
 	nm.onSaveOrSync = fn
+	nm.mu.Unlock()
 }
 
 // TriggerSyncOrBackup runs the registered save/sync callback, or falls back to Settings.
@@ -268,6 +291,7 @@ func (nm *NavigationManager) UpdateSyncBadge(status models.SyncStatus, customLab
 			text = "⚠ Retry"
 		}
 	}
+	diaglog.Info("ui", "sync badge updated", "label", text)
 	nm.mu.Lock()
 	badge := nm.syncBadge
 	nm.mu.Unlock()
@@ -291,6 +315,7 @@ func (nm *NavigationManager) UpdateAccountBadge(email string) {
 			label = "👤 " + trimmed
 		}
 	}
+	diaglog.Info("ui", "account badge updated", "label", label)
 	nm.mu.Lock()
 	badge := nm.accountBadge
 	nm.mu.Unlock()
@@ -326,21 +351,23 @@ func (nm *NavigationManager) BuildMasterLayout() fyne.CanvasObject {
 
 // Push navigates forward to a new child/detail view.
 func (nm *NavigationManager) Push(entry NavEntry) {
+	diaglog.Info("ui", "nav.Push", "title", entry.Title, "breadcrumbs", strings.Join(entry.Breadcrumbs, " > "))
 	nm.mu.Lock()
-	defer nm.mu.Unlock()
-
 	nm.stack = append(nm.stack, entry)
 	nm.contentContainer.Objects = []fyne.CanvasObject{entry.View}
+	nm.updateHeaderLocked()
+	nm.mu.Unlock()
+
 	nm.contentContainer.Refresh()
-	nm.updateHeader()
 }
 
-// Pop steps back one level in the hierarchy.
+// Pop steps back one level in the hierarchy. Releases nm.mu BEFORE invoking popped.OnBack
+// so re-entrant callbacks into NavigationManager never deadlock.
 func (nm *NavigationManager) Pop() bool {
 	nm.mu.Lock()
-	defer nm.mu.Unlock()
-
 	if len(nm.stack) == 0 {
+		nm.mu.Unlock()
+		diaglog.Info("ui", "nav.Pop noop: stack empty")
 		return false
 	}
 
@@ -348,40 +375,42 @@ func (nm *NavigationManager) Pop() bool {
 	popped := nm.stack[lastIdx]
 	nm.stack = nm.stack[:lastIdx]
 
-	if popped.OnBack != nil {
-		popped.OnBack()
-	}
-
 	if len(nm.stack) > 0 {
 		current := nm.stack[len(nm.stack)-1]
 		nm.contentContainer.Objects = []fyne.CanvasObject{current.View}
 	} else if nm.rootView != nil {
 		nm.contentContainer.Objects = []fyne.CanvasObject{nm.rootView}
 	}
+	nm.updateHeaderLocked()
+	remaining := len(nm.stack)
+	nm.mu.Unlock()
 
 	nm.contentContainer.Refresh()
-	nm.updateHeader()
+	diaglog.Info("ui", "nav.Pop completed", "poppedTitle", popped.Title, "remainingDepth", remaining)
+
+	if popped.OnBack != nil {
+		SafeAction(nm.window, "nav.Pop.OnBack", popped.OnBack)
+	}
 	return true
 }
 
-// PopToLevel pops the stack back to a specific breadcrumb index.
+// PopToLevel pops the stack back to a specific breadcrumb index cleanly without holding locks across callbacks.
 func (nm *NavigationManager) PopToLevel(depth int) {
 	nm.mu.Lock()
-	defer nm.mu.Unlock()
-
 	if depth < 0 {
 		depth = 0
 	}
 	if depth >= len(nm.stack) {
+		nm.mu.Unlock()
 		return
 	}
 
+	var callbacks []func()
 	for i := len(nm.stack) - 1; i >= depth; i-- {
 		if nm.stack[i].OnBack != nil {
-			nm.stack[i].OnBack()
+			callbacks = append(callbacks, nm.stack[i].OnBack)
 		}
 	}
-
 	nm.stack = nm.stack[:depth]
 
 	if len(nm.stack) > 0 {
@@ -390,19 +419,28 @@ func (nm *NavigationManager) PopToLevel(depth int) {
 	} else if nm.rootView != nil {
 		nm.contentContainer.Objects = []fyne.CanvasObject{nm.rootView}
 	}
+	nm.updateHeaderLocked()
+	nm.mu.Unlock()
 
 	nm.contentContainer.Refresh()
-	nm.updateHeader()
+	diaglog.Info("ui", "nav.PopToLevel completed", "targetDepth", depth)
+
+	for _, cb := range callbacks {
+		SafeAction(nm.window, "nav.PopToLevel.OnBack", cb)
+	}
 }
 
 // UpdateCurrentView updates the view of the current top stack entry in-place.
 func (nm *NavigationManager) UpdateCurrentView(view fyne.CanvasObject) {
 	nm.mu.Lock()
-	defer nm.mu.Unlock()
-
-	if len(nm.stack) > 0 {
+	updated := len(nm.stack) > 0
+	if updated {
 		nm.stack[len(nm.stack)-1].View = view
 		nm.contentContainer.Objects = []fyne.CanvasObject{view}
+	}
+	nm.mu.Unlock()
+
+	if updated {
 		nm.contentContainer.Refresh()
 	}
 }
@@ -417,23 +455,29 @@ func (nm *NavigationManager) CurrentEntry() (NavEntry, bool) {
 	return nm.stack[len(nm.stack)-1], true
 }
 
-// ResetToRoot jumps all the way back to the root tab dashboard.
+// ResetToRoot jumps all the way back to the root tab dashboard cleanly without holding locks across callbacks.
 func (nm *NavigationManager) ResetToRoot() {
 	nm.mu.Lock()
-	defer nm.mu.Unlock()
-
+	var callbacks []func()
 	for i := len(nm.stack) - 1; i >= 0; i-- {
 		if nm.stack[i].OnBack != nil {
-			nm.stack[i].OnBack()
+			callbacks = append(callbacks, nm.stack[i].OnBack)
 		}
 	}
 	nm.stack = nil
 
 	if nm.rootView != nil {
 		nm.contentContainer.Objects = []fyne.CanvasObject{nm.rootView}
-		nm.contentContainer.Refresh()
 	}
-	nm.updateHeader()
+	nm.updateHeaderLocked()
+	nm.mu.Unlock()
+
+	nm.contentContainer.Refresh()
+	diaglog.Info("ui", "nav.ResetToRoot completed")
+
+	for _, cb := range callbacks {
+		SafeAction(nm.window, "nav.ResetToRoot.OnBack", cb)
+	}
 }
 
 // CanPop returns true if there are sub-levels to navigate back from.
@@ -450,7 +494,8 @@ func (nm *NavigationManager) Depth() int {
 	return len(nm.stack)
 }
 
-func (nm *NavigationManager) updateHeader() {
+// Must only be called with nm.mu held.
+func (nm *NavigationManager) updateHeaderLocked() {
 	nm.breadcrumbBox.Objects = nil
 
 	if len(nm.stack) == 0 {
@@ -462,7 +507,7 @@ func (nm *NavigationManager) updateHeader() {
 		nm.homeBtn.Enable()
 
 		homeCrumb := widget.NewButtonWithIcon(nm.activeRootCrumb, theme.HomeIcon(), func() {
-			nm.ResetToRoot()
+			SafeAction(nm.window, "nav.BreadcrumbHome", func() { nm.ResetToRoot() })
 		})
 		homeCrumb.Importance = widget.LowImportance
 		nm.breadcrumbBox.Add(homeCrumb)
@@ -471,6 +516,10 @@ func (nm *NavigationManager) updateHeader() {
 		crumbs := currentEntry.Breadcrumbs
 		if len(crumbs) == 0 && currentEntry.Title != "" {
 			crumbs = []string{currentEntry.Title}
+		}
+		// Deduplicate leading crumb when it matches activeRootCrumb (e.g., "💡 Ideas")
+		if len(crumbs) > 1 && crumbs[0] == nm.activeRootCrumb {
+			crumbs = crumbs[1:]
 		}
 
 		for idx, crumb := range crumbs {
@@ -486,10 +535,10 @@ func (nm *NavigationManager) updateHeader() {
 				nm.breadcrumbBox.Add(leafLabel)
 			} else {
 				crumbBtn := widget.NewButton(truncated, func() {
-					targetDepth := crumbIdx + 1
-					if targetDepth < len(nm.stack) {
+					SafeAction(nm.window, "nav.BreadcrumbJump", func() {
+						targetDepth := crumbIdx + 1
 						nm.PopToLevel(targetDepth)
-					}
+					})
 				})
 				crumbBtn.Importance = widget.LowImportance
 				nm.breadcrumbBox.Add(crumbBtn)

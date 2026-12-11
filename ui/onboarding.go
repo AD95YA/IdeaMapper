@@ -12,6 +12,7 @@ import (
 
 	"idea_app/api"
 	"idea_app/db"
+	"idea_app/internal/diaglog"
 	"idea_app/internal/storage"
 	"idea_app/models"
 )
@@ -96,19 +97,24 @@ func CheckAndShowFirstLaunch(a fyne.App, w fyne.Window, onReady func()) {
 	importBtn.Importance = widget.HighImportance
 
 	startFreshBtn := widget.NewButtonWithIcon("Start Fresh", theme.ContentAddIcon(), func() {
-		d.Hide()
-		// Initialize starter root topic
-		starter := &models.Idea{
-			ID:          models.NewID(),
-			Title:       "Welcome to Mendu: IdeaMapper! 🚀",
-			Description: "Your personal, offline-first knowledge graph. Tap 'Add Sub-Thought' to branch ideas into multi-level orbits, or connect ideas and memories in the Mind Map!",
-			IsImportant: true,
-		}
-		_ = db.CreateIdea(starter)
-		prefs.SetBool(PrefOnboardingCompleted, true)
-		if onReady != nil {
-			onReady()
-		}
+		SafeAction(w, "onboarding.StartFresh", func() {
+			d.Hide()
+			starter := &models.Idea{
+				ID:          models.NewID(),
+				Title:       "Welcome to Mendu: IdeaMapper! 🚀",
+				Description: "Your personal, offline-first knowledge graph. Tap 'Add Sub-Thought' to branch ideas into multi-level orbits, or connect ideas and memories in the Mind Map!",
+				IsImportant: true,
+			}
+			if err := db.CreateIdea(starter); err != nil {
+				ShowAppError(w, "onboarding.CreateStarter", err)
+				return
+			}
+			prefs.SetBool(PrefOnboardingCompleted, true)
+			diaglog.Info("ui", "onboarding completed: Start Fresh")
+			if onReady != nil {
+				onReady()
+			}
+		})
 	})
 
 	content := widget.NewCard(

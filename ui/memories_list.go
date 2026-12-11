@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"idea_app/db"
+	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
 
@@ -31,9 +32,11 @@ func BuildMemoriesList(a fyne.App, w fyne.Window) fyne.CanvasObject {
 		vbox.Objects = nil
 		memories, err := db.GetAllMemories()
 		if err != nil {
+			diaglog.Error("ui", "BuildMemoriesList failed to load memories", "err", err)
 			vbox.Add(widget.NewLabel("Failed to load memories: " + err.Error()))
 			return
 		}
+		diaglog.Info("ui", "refreshed memories list", "total", len(memories))
 
 		query := strings.ToLower(strings.TrimSpace(searchEntry.Text))
 		onlyImp := onlyImportantCheck.Checked
@@ -120,15 +123,22 @@ func buildMemoryCard(a fyne.App, w fyne.Window, m *models.Memory, onRefresh func
 	infoLabel := widget.NewLabelWithStyle(infoText, fyne.TextAlignLeading, fyne.TextStyle{Italic: true})
 
 	viewBtn := widget.NewButtonWithIcon("View", theme.FolderOpenIcon(), func() {
-		ShowMemoryDetail(a, w, m.ID, func() {
-			w.SetContent(BuildMainTabs(a, w))
+		SafeAction(w, "memories.OpenDetail", func() {
+			diaglog.Info("ui", "opening memory detail", "memoryID", m.ID, "title", m.Title)
+			ShowMemoryDetail(a, w, m.ID, onRefresh)
 		})
 	})
 
 	starToggleBtn := widget.NewButtonWithIcon("", theme.ConfirmIcon(), func() {
-		m.IsImportant = !m.IsImportant
-		db.UpdateMemory(m)
-		onRefresh()
+		SafeAction(w, "memories.ToggleStar", func() {
+			m.IsImportant = !m.IsImportant
+			if err := db.UpdateMemory(m); err != nil {
+				ShowAppError(w, "memories.ToggleStar", err)
+				return
+			}
+			diaglog.Info("ui", "toggled memory importance", "memoryID", m.ID, "important", m.IsImportant)
+			onRefresh()
+		})
 	})
 	if !m.IsImportant {
 		starToggleBtn.SetIcon(theme.CancelIcon())
@@ -137,8 +147,14 @@ func buildMemoryCard(a fyne.App, w fyne.Window, m *models.Memory, onRefresh func
 	delBtn := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
 		dialog.ShowConfirm("Delete Memory", "Delete '"+m.Title+"'?", func(ok bool) {
 			if ok {
-				db.DeleteMemory(m.ID)
-				onRefresh()
+				SafeAction(w, "memories.Delete", func() {
+					if err := db.DeleteMemory(m.ID); err != nil {
+						ShowAppError(w, "memories.Delete", err)
+						return
+					}
+					diaglog.Info("ui", "deleted memory", "memoryID", m.ID)
+					onRefresh()
+				})
 			}
 		}, w)
 	})

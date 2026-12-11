@@ -88,6 +88,7 @@ func (s *rotatingFileSink) WriteLine(line string) error {
 	}
 	n, err := s.file.Write(data)
 	s.curSize += int64(n)
+	_, _ = os.Stderr.Write(data)
 	return err
 }
 

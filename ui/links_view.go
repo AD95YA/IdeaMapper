@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"idea_app/db"
+	"idea_app/internal/diaglog"
 )
 
 // BuildLinksView creates the Mind Map explorer tab with Box-Drawing Tree, Radial Orbit, and Connection List views
@@ -137,34 +138,38 @@ func buildClassicLinksList(a fyne.App, w fyne.Window) fyne.CanvasObject {
 			)
 
 			openSourceBtn := widget.NewButton("Open "+link.SourceType, func() {
-				if link.SourceType == "Idea" {
-					ShowIdeaDetail(a, w, link.SourceID, func() {
-						w.SetContent(BuildMainTabs(a, w))
-					})
-				} else {
-					ShowMemoryDetail(a, w, link.SourceID, func() {
-						w.SetContent(BuildMainTabs(a, w))
-					})
-				}
+				SafeAction(w, "links.OpenSource", func() {
+					diaglog.Info("ui", "opening source from links list", "type", link.SourceType, "id", link.SourceID)
+					if link.SourceType == "Idea" {
+						ShowIdeaDetail(a, w, link.SourceID, refreshList)
+					} else {
+						ShowMemoryDetail(a, w, link.SourceID, refreshList)
+					}
+				})
 			})
 
 			openTargetBtn := widget.NewButton("Open "+link.TargetType, func() {
-				if link.TargetType == "Idea" {
-					ShowIdeaDetail(a, w, link.TargetID, func() {
-						w.SetContent(BuildMainTabs(a, w))
-					})
-				} else {
-					ShowMemoryDetail(a, w, link.TargetID, func() {
-						w.SetContent(BuildMainTabs(a, w))
-					})
-				}
+				SafeAction(w, "links.OpenTarget", func() {
+					diaglog.Info("ui", "opening target from links list", "type", link.TargetType, "id", link.TargetID)
+					if link.TargetType == "Idea" {
+						ShowIdeaDetail(a, w, link.TargetID, refreshList)
+					} else {
+						ShowMemoryDetail(a, w, link.TargetID, refreshList)
+					}
+				})
 			})
 
 			delBtn := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
 				dialog.ShowConfirm("Delete Link", "Disconnect this link?", func(ok bool) {
 					if ok {
-						db.DeleteInterLink(link.ID)
-						refreshList()
+						SafeAction(w, "links.Delete", func() {
+							if err := db.DeleteInterLink(link.ID); err != nil {
+								ShowAppError(w, "links.Delete", err)
+								return
+							}
+							diaglog.Info("ui", "deleted interlink", "linkID", link.ID)
+							refreshList()
+						})
 					}
 				}, w)
 			})

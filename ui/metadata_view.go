@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"idea_app/db"
+	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
 
@@ -138,11 +139,14 @@ func renderMetaDataNode(parentBox *fyne.Container, w fyne.Window, m *models.Meta
 		expandBtn.Importance = widget.LowImportance
 
 		focusBtn := widget.NewButtonWithIcon("Focus Orbit ➔", theme.NavigateNextIcon(), func() {
-			drillView := BuildFocusedOrbitView(w, m, onRefresh)
-			GetNavManager(w).Push(NavEntry{
-				Title:       m.Title,
-				Breadcrumbs: []string{fmt.Sprintf("L%d: %s", m.Level, m.Title)},
-				View:        drillView,
+			SafeAction(w, "metadata.FocusOrbit", func() {
+				diaglog.Info("ui", "focusing orbit sub-thought", "metaID", m.ID, "level", m.Level)
+				drillView := BuildFocusedOrbitView(w, m, onRefresh)
+				GetNavManager(w).Push(NavEntry{
+					Title:       m.Title,
+					Breadcrumbs: []string{fmt.Sprintf("L%d: %s", m.Level, m.Title)},
+					View:        drillView,
+				})
 			})
 		})
 		focusBtn.Importance = widget.LowImportance

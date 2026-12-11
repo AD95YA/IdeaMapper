@@ -13,6 +13,8 @@ import (
 
 	"idea_app/ai"
 	"idea_app/db"
+	"idea_app/internal/apperr"
+	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
 
@@ -24,10 +26,13 @@ func ShowIdeaDetail(a fyne.App, w fyne.Window, ideaID string, onBack func()) {
 	var renderView func()
 
 	renderView = func() {
+		diaglog.Info("ui", "rendering ShowIdeaDetail", "ideaID", ideaID, "firstRender", isFirstRender)
 		idea, err := db.GetIdeaByID(ideaID)
 		if err != nil || idea == nil {
-			dialog.ShowError(fmt.Errorf("idea not found or failed to load"), w)
-			if onBack != nil {
+			ShowAppError(w, "idea_detail.Load", fmt.Errorf("idea %s not found: %w", ideaID, err))
+			if !isFirstRender {
+				nav.Pop()
+			} else if onBack != nil {
 				onBack()
 			}
 			return
@@ -35,7 +40,10 @@ func ShowIdeaDetail(a fyne.App, w fyne.Window, ideaID string, onBack func()) {
 
 		// Top Bar
 		backBtn := widget.NewButtonWithIcon("Back", theme.NavigateBackIcon(), func() {
-			nav.Pop()
+			SafeAction(w, "idea_detail.Back", func() {
+				diaglog.Info("ui", "idea detail Back button clicked", "ideaID", ideaID)
+				nav.Pop()
+			})
 		})
 
 		var starIcon fyne.Resource
@@ -49,31 +57,41 @@ func ShowIdeaDetail(a fyne.App, w fyne.Window, ideaID string, onBack func()) {
 		}
 
 		importantBtn := widget.NewButtonWithIcon(starText, starIcon, func() {
-			idea.IsImportant = !idea.IsImportant
-			if err := db.UpdateIdea(idea); err != nil {
-				dialog.ShowError(err, w)
-				return
-			}
-			renderView()
+			SafeAction(w, "idea_detail.ToggleImportant", func() {
+				idea.IsImportant = !idea.IsImportant
+				if err := db.UpdateIdea(idea); err != nil {
+					ShowAppError(w, "idea_detail.UpdateIdea", err)
+					return
+				}
+				renderView()
+			})
 		})
 
 		editBtn := widget.NewButtonWithIcon("Edit", theme.DocumentCreateIcon(), func() {
-			showEditIdeaModal(w, idea, renderView)
+			SafeAction(w, "idea_detail.EditModal", func() {
+				showEditIdeaModal(w, idea, renderView)
+			})
 		})
 
 		deleteBtn := widget.NewButtonWithIcon("Delete", theme.DeleteIcon(), func() {
 			dialog.ShowConfirm("Delete Idea", "Are you sure you want to delete '"+idea.Title+"'? All sub-thoughts will also be deleted.", func(ok bool) {
 				if ok {
-					db.DeleteIdea(idea.ID)
-					if onBack != nil {
-						onBack()
-					}
+					SafeAction(w, "idea_detail.Delete", func() {
+						if err := db.DeleteIdea(idea.ID); err != nil {
+							ShowAppError(w, "idea_detail.Delete", err)
+							return
+						}
+						diaglog.Info("ui", "deleted idea from detail view", "ideaID", idea.ID)
+						nav.Pop()
+					})
 				}
 			}, w)
 		})
 
 		aiBtn := widget.NewButtonWithIcon("🤖 Ask Gemini AI", theme.HelpIcon(), func() {
-			showAIGenerateModal(a, w, idea, renderView)
+			SafeAction(w, "idea_detail.AIModal", func() {
+				showAIGenerateModal(a, w, idea, renderView)
+			})
 		})
 
 		actionsBox := container.NewHBox(importantBtn, editBtn, aiBtn, deleteBtn)
@@ -113,7 +131,7 @@ func ShowIdeaDetail(a fyne.App, w fyne.Window, ideaID string, onBack func()) {
 			isFirstRender = false
 			nav.Push(NavEntry{
 				Title:       idea.Title,
-				Breadcrumbs: []string{"💡 Ideas", idea.Title},
+				Breadcrumbs: []string{idea.Title},
 				View:        mainLayout,
 				OnBack:      onBack,
 			})
@@ -176,15 +194,20 @@ func showAIGenerateModal(a fyne.App, w fyne.Window, idea *models.Idea, onSaved f
 			return
 		}
 		statusLabel.SetText("Generating sub-thoughts with Gemini...")
-		go func() {
+		diaglog.GoSafely("ai", "showAIGenerateModal.Generate", func() {
 			out, err := ai.GenerateIdeasWithKey(promptEntry.Text, apiKey)
-			if err != nil {
-				statusLabel.SetText("Error: " + err.Error())
-				return
-			}
-			statusLabel.SetText("Generation successful!")
-			resultBox.SetText(out)
-		}()
+			fyne.Do(func() {
+				if err != nil {
+					ae := apperr.Classify("gemini.generate", err)
+					statusLabel.SetText("Error: " + ae.UserMessage())
+					return
+				}
+				statusLabel.SetText("Generation successful!")
+				resultBox.SetText(out)
+			})
+		}, func(pe *apperr.AppError) {
+			fyne.Do(func() { statusLabel.SetText("Recovered error: " + pe.UserMessage()) })
+		})
 	})
 
 	content := container.NewVBox(

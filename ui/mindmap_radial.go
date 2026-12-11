@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"idea_app/db"
+	"idea_app/internal/diaglog"
 )
 
 // LevelAccentColor returns depth-graded accent colors for levels 1 through 6.
@@ -393,13 +394,14 @@ func BuildRadialOrbitView(a fyne.App, w fyne.Window) fyne.CanvasObject {
 				badge := fmt.Sprintf("[L%d • %0.0f°] ", sub.Level, angleDeg)
 
 				subBtn := widget.NewButtonWithIcon(badge+sub.Title, theme.NavigateNextIcon(), func() {
-					drillView := BuildFocusedOrbitView(w, sub, func() {
-						w.SetContent(BuildMainTabs(a, w))
-					})
-					GetNavManager(w).Push(NavEntry{
-						Title:       sub.Title,
-						Breadcrumbs: []string{target.name, fmt.Sprintf("L%d: %s", sub.Level, sub.Title)},
-						View:        drillView,
+					SafeAction(w, "mindmap.RadialDrill", func() {
+						diaglog.Info("ui", "drilling into radial satellite", "metaID", sub.ID, "level", sub.Level)
+						drillView := BuildFocusedOrbitView(w, sub, nil)
+						GetNavManager(w).Push(NavEntry{
+							Title:       sub.Title,
+							Breadcrumbs: []string{target.name, fmt.Sprintf("L%d: %s", sub.Level, sub.Title)},
+							View:        drillView,
+						})
 					})
 				})
 				subBtn.Importance = widget.MediumImportance

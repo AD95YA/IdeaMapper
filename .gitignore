@@ -9,6 +9,7 @@ idea_app
 releases/ideamapper-v3-linux-amd64
 releases/ideamapper-v3-windows-amd64.exe
 releases/ideamapper-v3-web/
+wasm/
 
 # Local runtime & OS temporary files
 .DS_Store

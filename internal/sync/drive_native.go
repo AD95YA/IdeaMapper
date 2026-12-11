@@ -15,6 +15,8 @@ import (
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 
+	"idea_app/internal/apperr"
+	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
 
@@ -53,21 +55,24 @@ func (n *NativeDriveTransport) DownloadState(ctx context.Context, accessToken st
 		Context(ctx).
 		Do()
 	if err != nil {
-		return nil, "", fmt.Errorf("list appDataFolder files: %w", err)
+		return nil, "", wrapGoogleDriveErr("drive.ListAppData", err)
 	}
 	if len(listRes.Files) == 0 {
+		diaglog.Info("sync", "no remote cloud backup yet in Drive appDataFolder")
 		return nil, "", nil
 	}
 
 	fileID := listRes.Files[0].Id
+	diaglog.Info("sync", "downloading cloud state from Drive", "fileID", fileID)
 	resp, err := srv.Files.Get(fileID).Context(ctx).Download()
 	if err != nil {
-		return nil, fileID, fmt.Errorf("download drive state %s: %w", fileID, err)
+		return nil, fileID, wrapGoogleDriveErr("drive.DownloadState", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return nil, fileID, fmt.Errorf("drive download status %d", resp.StatusCode)
+		bodySnippet, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return nil, fileID, apperr.FromHTTPResponse("drive.DownloadState", resp.StatusCode, string(bodySnippet))
 	}
 
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
@@ -123,8 +128,9 @@ func (n *NativeDriveTransport) UploadState(ctx context.Context, accessToken, exi
 		Context(ctx).
 		Do()
 	if err != nil {
-		return "", fmt.Errorf("create drive appData file: %w", err)
+		return "", wrapGoogleDriveErr("drive.CreateAppData", err)
 	}
+	diaglog.Info("sync", "created remote Drive cloud state", "fileID", created.Id)
 	return created.Id, nil
 }
 
@@ -133,4 +139,14 @@ func isNotFoundErr(err error) bool {
 		return apiErr.Code == http.StatusNotFound
 	}
 	return false
+}
+
+func wrapGoogleDriveErr(op string, err error) error {
+	if apiErr, ok := err.(*googleapi.Error); ok {
+		ae := apperr.FromHTTPResponse(op, apiErr.Code, apiErr.Message)
+		ae.Err = err
+		diaglog.Error("sync", "Drive API HTTP error", "op", op, "status", apiErr.Code, "msg", apiErr.Message)
+		return ae
+	}
+	return apperr.Classify(op, err)
 }

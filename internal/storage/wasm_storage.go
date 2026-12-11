@@ -5,6 +5,8 @@ package storage
 import (
 	"fmt"
 	"syscall/js"
+
+	"idea_app/internal/diaglog"
 )
 
 const wasmLocalStorageKey = "ideamapper_v3_state"
@@ -31,8 +33,10 @@ func (ws *WasmStorageProvider) Initialize(storageDir string) error {
 		raw := ls.Call("getItem", wasmLocalStorageKey)
 		if !raw.IsNull() && !raw.IsUndefined() {
 			if err := ws.MemoryStore.UnmarshalState([]byte(raw.String())); err != nil {
+				diaglog.Error("storage", "failed restoring browser localStorage state", "err", err)
 				return fmt.Errorf("restore browser session state: %w", err)
 			}
+			diaglog.Info("storage", "restored browser session state from localStorage", "bytes", len(raw.String()))
 		}
 	}
 	return nil

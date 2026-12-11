@@ -1,8 +1,12 @@
 package diaglog
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
+
+	"idea_app/internal/apperr"
 )
 
 func TestRotatingLogger_Default512KBConstants(t *testing.T) {
@@ -33,5 +37,35 @@ func TestLogger_WarnOnceAndRingBuffer(t *testing.T) {
 	}
 	if recent[0].Message != "msg-20" || recent[len(recent)-1].Message != fmt.Sprintf("msg-%d", RingBufferCapacity+19) {
 		t.Fatalf("unexpected ring head/tail after rollover: first=%q last=%q", recent[0].Message, recent[len(recent)-1].Message)
+	}
+}
+
+func TestPanicRecovery_RunSafelyAndGoSafely(t *testing.T) {
+	var captured *apperr.AppError
+	RunSafely("ui", "test.PanicAction", func() {
+		panic("simulated nil widget dereference")
+	}, func(pe *apperr.AppError) {
+		captured = pe
+	})
+
+	if captured == nil || !errors.Is(captured, &apperr.AppError{Kind: apperr.ErrKindPanic}) {
+		t.Fatalf("expected ErrKindPanic AppError from RunSafely, got %+v", captured)
+	}
+
+	formatted := Default().RecentFormatted(10)
+	if !strings.Contains(formatted, "PANIC RECOVERED") || !strings.Contains(formatted, "simulated nil widget dereference") {
+		t.Fatalf("expected recovered panic stack log in RecentFormatted, got:\n%s", formatted)
+	}
+
+	done := make(chan *apperr.AppError, 1)
+	GoSafely("sync", "test.AsyncPanic", func() {
+		panic("background boom")
+	}, func(pe *apperr.AppError) {
+		done <- pe
+	})
+
+	pe := <-done
+	if pe == nil || pe.Kind != apperr.ErrKindPanic {
+		t.Fatalf("expected ErrKindPanic from GoSafely, got %+v", pe)
 	}
 }

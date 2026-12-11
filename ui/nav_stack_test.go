@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
@@ -170,5 +171,73 @@ func TestNavigationManager_DesktopWebShortcutsAndHeaderBadges(t *testing.T) {
 	nm.UpdateAccountBadge("")
 	if nm.AccountBadgeText() != "👤 Guest" {
 		t.Fatalf("expected Guest badge when signed out, got %q", nm.AccountBadgeText())
+	}
+}
+
+func TestNavigationManager_NoDeadlockOnReentrantOnBack(t *testing.T) {
+	test.NewApp()
+	nm := ResetNavManagerForTest(nil)
+
+	reentrantCalls := 0
+	nm.SetRootView(widget.NewLabel("Root Tabs"))
+
+	// Push an entry whose OnBack callback re-enters NavigationManager
+	// (the exact pattern triggered by ShowIdeaDetail + BuildMainTabs on Back/Home).
+	nm.Push(NavEntry{
+		Title:       "Welcome",
+		Breadcrumbs: []string{"💡 Ideas", "Welcome"},
+		View:        widget.NewLabel("Detail"),
+		OnBack: func() {
+			reentrantCalls++
+			nm.SetOnTabSelected(func(int) {})
+			nm.SetRootView(widget.NewLabel("Refreshed Root Tabs"))
+		},
+	})
+
+	done := make(chan bool, 1)
+	go func() {
+		nm.Pop()
+		done <- true
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(1 * time.Second):
+		t.Fatalf("DEADLOCK: Pop() hung when OnBack called back into NavigationManager")
+	}
+
+	if reentrantCalls != 1 || nm.Depth() != 0 {
+		t.Fatalf("expected 1 re-entrant callback and depth 0, got calls=%d depth=%d", reentrantCalls, nm.Depth())
+	}
+
+	// Verify ResetToRoot also avoids deadlock with multi-level re-entrant callbacks
+	nm.Push(NavEntry{
+		Title: "Level 1",
+		View:  widget.NewLabel("L1"),
+		OnBack: func() {
+			nm.SetRootView(widget.NewLabel("Root Again"))
+		},
+	})
+	nm.Push(NavEntry{
+		Title: "Level 2",
+		View:  widget.NewLabel("L2"),
+		OnBack: func() {
+			_ = nm.Depth()
+		},
+	})
+
+	resetDone := make(chan bool, 1)
+	go func() {
+		nm.ResetToRoot()
+		resetDone <- true
+	}()
+
+	select {
+	case <-resetDone:
+	case <-time.After(1 * time.Second):
+		t.Fatalf("DEADLOCK: ResetToRoot() hung on re-entrant OnBack callbacks")
+	}
+	if nm.Depth() != 0 {
+		t.Fatalf("expected depth 0 after ResetToRoot, got %d", nm.Depth())
 	}
 }

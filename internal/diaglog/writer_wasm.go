@@ -2,7 +2,10 @@
 
 package diaglog
 
-import "syscall/js"
+import (
+	"strings"
+	"syscall/js"
+)
 
 type wasmConsoleSink struct{}
 
@@ -14,7 +17,15 @@ func newPlatformLogger(_ string) (*Logger, error) {
 
 func (s *wasmConsoleSink) WriteLine(line string) error {
 	console := js.Global().Get("console")
-	if !console.IsUndefined() && !console.IsNull() {
+	if console.IsUndefined() || console.IsNull() {
+		return nil
+	}
+	switch {
+	case strings.Contains(line, "[ERROR]"):
+		console.Call("error", line)
+	case strings.Contains(line, "[WARN]"):
+		console.Call("warn", line)
+	default:
 		console.Call("log", line)
 	}
 	return nil

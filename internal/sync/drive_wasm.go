@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"time"
 
+	"idea_app/internal/apperr"
+	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
 
@@ -45,12 +47,15 @@ func (w *WasmDriveTransport) DownloadState(ctx context.Context, accessToken stri
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, "", fmt.Errorf("wasm drive list failed: %w", err)
+		return nil, "", apperr.Classify("wasmDrive.List", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return nil, "", fmt.Errorf("wasm drive list status %d", resp.StatusCode)
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		ae := apperr.FromHTTPResponse("wasmDrive.List", resp.StatusCode, string(errBody))
+		diaglog.Error("sync", "WASM Drive list HTTP error", "status", resp.StatusCode, "err", ae.Error())
+		return nil, "", ae
 	}
 
 	var listBody struct {
@@ -75,12 +80,13 @@ func (w *WasmDriveTransport) DownloadState(ctx context.Context, accessToken stri
 
 	dlResp, err := client.Do(dlReq)
 	if err != nil {
-		return nil, fileID, err
+		return nil, fileID, apperr.Classify("wasmDrive.Download", err)
 	}
 	defer dlResp.Body.Close()
 
 	if dlResp.StatusCode >= 400 {
-		return nil, fileID, fmt.Errorf("wasm drive download status %d", dlResp.StatusCode)
+		errBody, _ := io.ReadAll(io.LimitReader(dlResp.Body, 2048))
+		return nil, fileID, apperr.FromHTTPResponse("wasmDrive.Download", dlResp.StatusCode, string(errBody))
 	}
 
 	raw, err := io.ReadAll(io.LimitReader(dlResp.Body, 16<<20))
@@ -146,12 +152,15 @@ func (w *WasmDriveTransport) UploadState(ctx context.Context, accessToken, exist
 	client := &http.Client{Timeout: 25 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return "", apperr.Classify("wasmDrive.Upload", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return "", fmt.Errorf("wasm drive upload status %d", resp.StatusCode)
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		ae := apperr.FromHTTPResponse("wasmDrive.Upload", resp.StatusCode, string(errBody))
+		diaglog.Error("sync", "WASM Drive upload HTTP error", "status", resp.StatusCode, "err", ae.Error())
+		return "", ae
 	}
 
 	var out struct {

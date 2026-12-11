@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"idea_app/db"
+	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
 
@@ -30,9 +31,11 @@ func BuildIdeasList(a fyne.App, w fyne.Window) fyne.CanvasObject {
 		vbox.Objects = nil
 		ideas, err := db.GetAllIdeas()
 		if err != nil {
+			diaglog.Error("ui", "BuildIdeasList failed to load ideas", "err", err)
 			vbox.Add(widget.NewLabel("Failed to load ideas: " + err.Error()))
 			return
 		}
+		diaglog.Info("ui", "refreshed ideas list", "total", len(ideas))
 
 		query := strings.ToLower(strings.TrimSpace(searchEntry.Text))
 		onlyImp := onlyImportantCheck.Checked
@@ -108,15 +111,22 @@ func buildIdeaCard(a fyne.App, w fyne.Window, idea *models.Idea, onRefresh func(
 	infoLabel := widget.NewLabelWithStyle(infoText, fyne.TextAlignLeading, fyne.TextStyle{Italic: true})
 
 	openBtn := widget.NewButtonWithIcon("Open", theme.FolderOpenIcon(), func() {
-		ShowIdeaDetail(a, w, idea.ID, func() {
-			w.SetContent(BuildMainTabs(a, w))
+		SafeAction(w, "ideas.OpenDetail", func() {
+			diaglog.Info("ui", "opening idea detail", "ideaID", idea.ID, "title", idea.Title)
+			ShowIdeaDetail(a, w, idea.ID, onRefresh)
 		})
 	})
 
 	starToggleBtn := widget.NewButtonWithIcon("", theme.ConfirmIcon(), func() {
-		idea.IsImportant = !idea.IsImportant
-		db.UpdateIdea(idea)
-		onRefresh()
+		SafeAction(w, "ideas.ToggleStar", func() {
+			idea.IsImportant = !idea.IsImportant
+			if err := db.UpdateIdea(idea); err != nil {
+				ShowAppError(w, "ideas.ToggleStar", err)
+				return
+			}
+			diaglog.Info("ui", "toggled idea importance", "ideaID", idea.ID, "important", idea.IsImportant)
+			onRefresh()
+		})
 	})
 	if !idea.IsImportant {
 		starToggleBtn.SetIcon(theme.CancelIcon())
@@ -125,8 +135,14 @@ func buildIdeaCard(a fyne.App, w fyne.Window, idea *models.Idea, onRefresh func(
 	delBtn := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
 		dialog.ShowConfirm("Delete Idea", "Delete '"+idea.Title+"'?", func(ok bool) {
 			if ok {
-				db.DeleteIdea(idea.ID)
-				onRefresh()
+				SafeAction(w, "ideas.Delete", func() {
+					if err := db.DeleteIdea(idea.ID); err != nil {
+						ShowAppError(w, "ideas.Delete", err)
+						return
+					}
+					diaglog.Info("ui", "deleted idea", "ideaID", idea.ID)
+					onRefresh()
+				})
 			}
 		}, w)
 	})

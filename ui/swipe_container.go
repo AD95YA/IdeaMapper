@@ -6,6 +6,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
+
+	"idea_app/internal/diaglog"
 )
 
 const (
@@ -115,6 +117,7 @@ func (st *SwipeableTabs) DragEnd() {
 	)
 
 	if transitioned && newIdx != currentIdx {
+		diaglog.Info("ui", "swipe gesture switched tab", "from", currentIdx, "to", newIdx)
 		st.Tabs.SelectIndex(newIdx)
 		if st.OnTabChange != nil {
 			st.OnTabChange(newIdx)

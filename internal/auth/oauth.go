@@ -16,6 +16,9 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+
+	"idea_app/internal/apperr"
+	"idea_app/internal/diaglog"
 )
 
 const (
@@ -251,34 +254,51 @@ func RefreshAccessToken(ctx context.Context, cfg Config, current *Session) (*Ses
 }
 
 func postTokenForm(ctx context.Context, endpoint string, form url.Values) (*tokenResponse, error) {
+	grantType := form.Get("grant_type")
+	diaglog.Info("auth", "posting OAuth token request", "grantType", grantType)
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return nil, fmt.Errorf("build token request: %w", err)
+		return nil, apperr.Wrap(apperr.ErrKindBadRequest, "auth.BuildTokenRequest", "failed to build token request", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("token request failed: %w", err)
+		ae := apperr.Classify("auth.TokenHTTP", err)
+		diaglog.Error("auth", "OAuth token HTTP failed", "grantType", grantType, "err", ae.Error())
+		return nil, ae
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return nil, fmt.Errorf("read token response: %w", err)
+		return nil, apperr.Wrap(apperr.ErrKindNetwork, "auth.ReadTokenBody", "failed reading token response", err)
 	}
 
 	var tr tokenResponse
 	if err := json.Unmarshal(body, &tr); err != nil {
-		return nil, fmt.Errorf("decode token response (%d): %w", resp.StatusCode, err)
+		if resp.StatusCode >= 400 {
+			ae := apperr.FromHTTPResponse("auth.Token", resp.StatusCode, string(body))
+			diaglog.Error("auth", "OAuth HTTP error", "status", resp.StatusCode, "err", ae.Error())
+			return nil, ae
+		}
+		return nil, apperr.Wrap(apperr.ErrKindServer, "auth.DecodeToken", fmt.Sprintf("decode token response (%d)", resp.StatusCode), err)
 	}
 	if resp.StatusCode >= 400 || tr.Error != "" {
-		return nil, fmt.Errorf("oauth token error (%d): %s %s", resp.StatusCode, tr.Error, tr.ErrorDesc)
+		status := resp.StatusCode
+		if status < 400 {
+			status = http.StatusBadRequest
+		}
+		ae := apperr.FromHTTPResponse("auth.Token", status, fmt.Sprintf("%s %s", tr.Error, tr.ErrorDesc))
+		diaglog.Error("auth", "OAuth token rejected", "status", status, "oauthErr", tr.Error)
+		return nil, ae
 	}
 	if tr.AccessToken == "" {
-		return nil, fmt.Errorf("empty access_token in OAuth response")
+		return nil, apperr.New(apperr.ErrKindServer, "auth.Token", "empty access_token in OAuth response")
 	}
+	diaglog.Info("auth", "OAuth token exchange succeeded", "grantType", grantType)
 	return &tr, nil
 }
 
@@ -289,30 +309,34 @@ func FetchUserProfile(ctx context.Context, userInfoEndpoint, accessToken string)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userInfoEndpoint, nil)
 	if err != nil {
-		return "", "", err
+		return "", "", apperr.Classify("auth.UserInfoReq", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", "", err
+		return "", "", apperr.Classify("auth.UserInfoHTTP", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return "", "", fmt.Errorf("userinfo returned status %d", resp.StatusCode)
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		ae := apperr.FromHTTPResponse("auth.UserInfo", resp.StatusCode, string(b))
+		diaglog.Warn("auth", "userinfo HTTP error", "status", resp.StatusCode, "err", ae.Error())
+		return "", "", ae
 	}
 	var payload struct {
 		Name  string `json:"name"`
 		Email string `json:"email"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&payload); err != nil {
-		return "", "", err
+		return "", "", apperr.Wrap(apperr.ErrKindServer, "auth.DecodeUserInfo", "decode userinfo response", err)
 	}
 	if payload.Name == "" {
 		payload.Name = "Google User"
 	}
+	diaglog.Info("auth", "fetched Google user profile", "email", payload.Email)
 	return payload.Name, payload.Email, nil
 }
 

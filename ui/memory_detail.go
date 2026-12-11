@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"idea_app/db"
+	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
 
@@ -23,10 +24,13 @@ func ShowMemoryDetail(a fyne.App, w fyne.Window, memoryID string, onBack func())
 	var renderView func()
 
 	renderView = func() {
+		diaglog.Info("ui", "rendering ShowMemoryDetail", "memoryID", memoryID, "firstRender", isFirstRender)
 		mem, err := db.GetMemoryByID(memoryID)
 		if err != nil || mem == nil {
-			dialog.ShowError(fmt.Errorf("memory not found or failed to load"), w)
-			if onBack != nil {
+			ShowAppError(w, "memory_detail.Load", fmt.Errorf("memory %s not found: %w", memoryID, err))
+			if !isFirstRender {
+				nav.Pop()
+			} else if onBack != nil {
 				onBack()
 			}
 			return
@@ -34,7 +38,10 @@ func ShowMemoryDetail(a fyne.App, w fyne.Window, memoryID string, onBack func())
 
 		// Top Bar
 		backBtn := widget.NewButtonWithIcon("Back", theme.NavigateBackIcon(), func() {
-			nav.Pop()
+			SafeAction(w, "memory_detail.Back", func() {
+				diaglog.Info("ui", "memory detail Back button clicked", "memoryID", memoryID)
+				nav.Pop()
+			})
 		})
 
 		var starIcon fyne.Resource
@@ -48,25 +55,33 @@ func ShowMemoryDetail(a fyne.App, w fyne.Window, memoryID string, onBack func())
 		}
 
 		importantBtn := widget.NewButtonWithIcon(starText, starIcon, func() {
-			mem.IsImportant = !mem.IsImportant
-			if err := db.UpdateMemory(mem); err != nil {
-				dialog.ShowError(err, w)
-				return
-			}
-			renderView()
+			SafeAction(w, "memory_detail.ToggleImportant", func() {
+				mem.IsImportant = !mem.IsImportant
+				if err := db.UpdateMemory(mem); err != nil {
+					ShowAppError(w, "memory_detail.UpdateMemory", err)
+					return
+				}
+				renderView()
+			})
 		})
 
 		editBtn := widget.NewButtonWithIcon("Edit", theme.DocumentCreateIcon(), func() {
-			showEditMemoryModal(w, mem, renderView)
+			SafeAction(w, "memory_detail.EditModal", func() {
+				showEditMemoryModal(w, mem, renderView)
+			})
 		})
 
 		deleteBtn := widget.NewButtonWithIcon("Delete", theme.DeleteIcon(), func() {
 			dialog.ShowConfirm("Delete Memory", "Are you sure you want to delete '"+mem.Title+"'?", func(ok bool) {
 				if ok {
-					db.DeleteMemory(mem.ID)
-					if onBack != nil {
-						onBack()
-					}
+					SafeAction(w, "memory_detail.Delete", func() {
+						if err := db.DeleteMemory(mem.ID); err != nil {
+							ShowAppError(w, "memory_detail.Delete", err)
+							return
+						}
+						diaglog.Info("ui", "deleted memory from detail view", "memoryID", mem.ID)
+						nav.Pop()
+					})
 				}
 			}, w)
 		})
@@ -113,7 +128,7 @@ func ShowMemoryDetail(a fyne.App, w fyne.Window, memoryID string, onBack func())
 			isFirstRender = false
 			nav.Push(NavEntry{
 				Title:       mem.Title,
-				Breadcrumbs: []string{"💭 Memories", mem.Title},
+				Breadcrumbs: []string{mem.Title},
 				View:        mainLayout,
 				OnBack:      onBack,
 			})

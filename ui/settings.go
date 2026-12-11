@@ -18,7 +18,9 @@ import (
 	"idea_app/ai"
 	"idea_app/api"
 	"idea_app/db"
+	"idea_app/internal/apperr"
 	"idea_app/internal/auth"
+	"idea_app/internal/diaglog"
 	"idea_app/internal/storage"
 	"idea_app/models"
 )
@@ -58,16 +60,24 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 			return
 		}
 		keyStatusLabel.SetText("Testing Gemini API connection...")
-		go func() {
+		diaglog.Info("ui", "settings: testing Gemini API connection")
+		diaglog.GoSafely("ai", "settings.TestGemini", func() {
 			resp, err := ai.GenerateIdeasWithKey("Respond with exactly one word: Success", key)
-			if err != nil {
-				keyStatusLabel.SetText("Connection failed: " + err.Error())
-				dialog.ShowError(fmt.Errorf("Gemini API Error: %w", err), w)
-			} else {
-				keyStatusLabel.SetText("Connected! Response: " + strings.TrimSpace(resp))
-				dialog.ShowInformation("Gemini Connected", "Success! AI sub-thought generation is ready.", w)
-			}
-		}()
+			fyne.Do(func() {
+				if err != nil {
+					ae := apperr.Classify("gemini.test", err)
+					diaglog.Error("ai", "Gemini API test failed", "err", ae.Error())
+					keyStatusLabel.SetText("Connection failed: " + ae.UserMessage())
+					dialog.ShowError(fmt.Errorf("%s", ae.UserMessage()), w)
+				} else {
+					diaglog.Info("ai", "Gemini API test succeeded")
+					keyStatusLabel.SetText("Connected! Response: " + strings.TrimSpace(resp))
+					dialog.ShowInformation("Gemini Connected", "Success! AI sub-thought generation is ready.", w)
+				}
+			})
+		}, func(pe *apperr.AppError) {
+			fyne.Do(func() { ShowAppError(w, "settings.TestGemini", pe) })
+		})
 	})
 
 	// Expandable Setup Guide
@@ -128,19 +138,25 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 
 		backupNowBtn := widget.NewButtonWithIcon("Backup Now (JSON + SQLite)", theme.DocumentSaveIcon(), func() {
 			dailyStatusLabel.SetText("Running atomic backup...")
-			go func() {
+			diaglog.Info("ui", "settings: triggered manual daily backup")
+			diaglog.GoSafely("api", "settings.BackupNow", func() {
 				res, err := api.RunDailyBackup(storageDir)
-				if err != nil {
-					dailyStatusLabel.SetText("Backup failed: " + err.Error())
-					dialog.ShowError(err, w)
-				} else {
-					nowStr := time.Now().UTC().Format(time.RFC3339)
-					a.Preferences().SetString(api.PrefLastDailyBackupUTC, nowStr)
-					msg := fmt.Sprintf("Backup successful for %s!\nPruned %d older backups.", res.Date, res.Pruned)
-					dailyStatusLabel.SetText("Last Daily Backup: " + nowStr)
-					dialog.ShowInformation("Backup Complete", msg, w)
-				}
-			}()
+				fyne.Do(func() {
+					if err != nil {
+						ShowAppError(w, "backup.RunDaily", err)
+						dailyStatusLabel.SetText("Backup failed: " + err.Error())
+					} else {
+						nowStr := time.Now().UTC().Format(time.RFC3339)
+						a.Preferences().SetString(api.PrefLastDailyBackupUTC, nowStr)
+						msg := fmt.Sprintf("Backup successful for %s!\nPruned %d older backups.", res.Date, res.Pruned)
+						dailyStatusLabel.SetText("Last Daily Backup: " + nowStr)
+						diaglog.Info("api", "manual daily backup succeeded", "date", res.Date, "pruned", res.Pruned)
+						dialog.ShowInformation("Backup Complete", msg, w)
+					}
+				})
+			}, func(pe *apperr.AppError) {
+				fyne.Do(func() { ShowAppError(w, "backup.RunDaily", pe) })
+			})
 		})
 
 		dailyBackupCard := widget.NewCard(
@@ -375,7 +391,7 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	vbox.Add(driveCard)
 	vbox.Add(widget.NewSeparator())
 
-	// 4. System Statistics
+	// 5. System Statistics
 	ideas, _ := db.GetAllIdeas()
 	memories, _ := db.GetAllMemories()
 	links, _ := db.GetAllInterLinks()
@@ -383,6 +399,37 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	statsLabel := widget.NewLabel(fmt.Sprintf("Total Ideas: %d   |   Total Memories: %d   |   Total InterLinks: %d",
 		len(ideas), len(memories), len(links)))
 	vbox.Add(widget.NewCard("System Statistics", "", statsLabel))
+	vbox.Add(widget.NewSeparator())
+
+	// 6. Diagnostic Logs & Recovery Inspector (Native rotating files + WASM memory ring buffer)
+	logPreview := widget.NewMultiLineEntry()
+	logPreview.SetMinRowsVisible(8)
+	logPreview.SetText(diaglog.Default().RecentFormatted(80))
+	logPreview.Disable()
+
+	refreshLogsBtn := widget.NewButtonWithIcon("Refresh Logs", theme.ViewRefreshIcon(), func() {
+		logPreview.SetText(diaglog.Default().RecentFormatted(80))
+	})
+	copyLogsBtn := widget.NewButtonWithIcon("Copy Debug Logs", theme.ContentCopyIcon(), func() {
+		if w != nil && w.Clipboard() != nil {
+			w.Clipboard().SetContent(diaglog.Default().RecentFormatted(256))
+			dialog.ShowInformation("Debug Logs Copied", "Copied up to 256 recent diagnostic log entries to clipboard.", w)
+		}
+	})
+	logPathNote := "Runtime ring buffer + browser Console"
+	if storageDir != "" && !storage.IsWebRuntime() {
+		logPathNote = "File log (capped <=512 KB): " + filepath.Join(storageDir, "logs", "ideamapper.log")
+	}
+
+	debugCard := widget.NewCard(
+		"Diagnostic Logs & Error Recovery",
+		logPathNote,
+		container.NewVBox(
+			container.NewHBox(refreshLogsBtn, copyLogsBtn),
+			logPreview,
+		),
+	)
+	vbox.Add(debugCard)
 
 	return container.NewVScroll(vbox)
 }

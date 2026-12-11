@@ -13,6 +13,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
 
@@ -254,6 +255,7 @@ func (s *SQLiteProvider) migrateV2ToV3() error {
 			return fmt.Errorf("inspect columns for %s: %w", tbl, err)
 		}
 		if !cols["updated_at_utc"] {
+			diaglog.Info("storage", "migrating SQLite V2->V3 column updated_at_utc", "table", tbl)
 			if _, err := s.db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN updated_at_utc INTEGER DEFAULT 0;", tbl)); err != nil {
 				return fmt.Errorf("add updated_at_utc to %s: %w", tbl, err)
 			}
@@ -261,6 +263,7 @@ func (s *SQLiteProvider) migrateV2ToV3() error {
 			_, _ = s.db.Exec(fmt.Sprintf("UPDATE %s SET updated_at_utc = COALESCE(strftime('%%s', created_at), unixepoch()) WHERE updated_at_utc = 0 OR updated_at_utc IS NULL;", tbl))
 		}
 		if !cols["deleted_at_utc"] {
+			diaglog.Info("storage", "migrating SQLite V2->V3 column deleted_at_utc", "table", tbl)
 			if _, err := s.db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN deleted_at_utc INTEGER DEFAULT 0;", tbl)); err != nil {
 				return fmt.Errorf("add deleted_at_utc to %s: %w", tbl, err)
 			}

@@ -2,6 +2,7 @@ package diaglog
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -128,6 +129,8 @@ func (l *Logger) Log(level Level, subsystem, message string, kvs ...interface{})
 
 	if sink != nil {
 		_ = sink.WriteLine(line)
+	} else if level == LevelWarn || level == LevelError {
+		fmt.Fprintln(os.Stderr, line)
 	}
 }
 
@@ -169,6 +172,23 @@ func (l *Logger) Recent() []Entry {
 		out = append(out, l.ring[idx])
 	}
 	return out
+}
+
+// RecentFormatted renders up to maxEntries recent entries as readable timestamped text lines.
+func (l *Logger) RecentFormatted(maxEntries int) string {
+	entries := l.Recent()
+	if len(entries) == 0 {
+		return "(No diagnostic logs recorded yet)"
+	}
+	if maxEntries > 0 && len(entries) > maxEntries {
+		entries = entries[len(entries)-maxEntries:]
+	}
+	var b strings.Builder
+	for _, e := range entries {
+		ts := time.Unix(e.TimestampUTC, 0).UTC().Format("15:04:05")
+		fmt.Fprintf(&b, "%s [%s] [%s] %s\n", ts, e.Level, e.Subsystem, e.Message)
+	}
+	return b.String()
 }
 
 // Close releases underlying file handles if any.

@@ -14,6 +14,9 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+
+	"idea_app/internal/apperr"
+	"idea_app/internal/diaglog"
 )
 
 // LRUThumbnailCache provides bounded in-memory caching of downscaled images
@@ -107,15 +110,23 @@ func LoadThumbnailAsync(path string, maxDim int, onLoaded func(fyne.Resource)) {
 		return
 	}
 
-	go func() {
+	diaglog.GoSafely("ui", "image_cache.DecodeThumbnail", func() {
 		res, err := decodeAndDownscale(path, maxDim)
-		if err == nil && res != nil {
+		if err != nil {
+			diaglog.WarnOnce("thumb:"+path, "ui", "thumbnail decode failed", "path", path, "err", err)
+			return
+		}
+		if res != nil {
 			globalThumbnailCache.Put(cacheKey, res)
 			if onLoaded != nil {
-				onLoaded(res)
+				fyne.Do(func() {
+					onLoaded(res)
+				})
 			}
 		}
-	}()
+	}, func(pe *apperr.AppError) {
+		diaglog.Error("ui", "thumbnail panic recovered", "path", path, "err", pe.Error())
+	})
 }
 
 // CreateAsyncImageWidget creates a canvas.Image that populates its content asynchronously

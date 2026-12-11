@@ -101,6 +101,7 @@ func (sm *SyncManager) ScheduleDebouncedSync() {
 		sm.debounceTimer.Stop()
 	}
 	sm.debounceTimer = time.AfterFunc(DefaultDebounceWait, func() {
+		defer diaglog.RecoverPanic("sync", "cloud_sync.DebouncedSync", nil)
 		_, _ = sm.SyncNow(context.Background())
 	})
 	sm.mu.Unlock()

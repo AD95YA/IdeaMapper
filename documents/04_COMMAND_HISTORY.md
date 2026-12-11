@@ -220,3 +220,12 @@
 - **Command:** `./scripts/build_v3_all.sh v3 && go test -race -count=1 ./...`
 - **Exit Code:** `0`
 - **Summary:** Milestone 4: Passed uncached race tests across all 9 testable packages, generated V3 Web/Linux/Android release artifacts, updated living docs (01, 02, 03, 04, README), and finalized walkthrough.
+
+### [2026-12-11T14:02:32Z] Multi-Platform Build (v3)
+- **Command:** `./scripts/build_v3_all.sh v3`
+- **Artifacts:** Desktop (`releases/ideamapper-v3-linux-amd64`), Web (`releases/ideamapper-v3-web/`), Android (`releases/ideamapper-v3.apk`)
+
+### [2026-12-11T14:02:38Z] Command Execution
+- **Command:** `go test -v -race -count=1 ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./... && ./scripts/build_v3_all.sh v3`
+- **Exit Code:** `0`
+- **Summary:** Fixed re-entrant NavigationManager mutex deadlock on Back/Home buttons, deduplicated breadcrumbs, added internal/apperr HTTP/domain error types, added panic recovery (RecoverPanic/RunSafely/GoSafely), instrumented UI + core subsystems with diaglog + Settings debug viewer, and rebuilt Desktop/Web/Android V3 packages.

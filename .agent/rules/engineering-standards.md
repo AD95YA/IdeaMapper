@@ -41,3 +41,8 @@
 - **Android APK Build Pipeline:** Use the included `./build_apk.sh` script with Android SDK (API 34) and NDK r26d (`26.3.11579264`). Ensure the Fyne CLI produces valid signed release/debug packages without manual source patches.
 - **Commit Cadence:** Stage and commit logical increments using conventional commit prefixes (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `build:`), keeping commit messages descriptive and concise.
 
+## 7. Play Store Beta Release Rules
+- **Keystore Security:** Ensure `.gitignore` blocks `keystore/`, `*.jks`, `keystore.properties`, and `*.aab`. Read signing credentials only from environment variables or a gitignored `keystore.properties` file.
+- **Release Bundle Target:** Build signed `.aab` bundles (`fyne release` for Fyne apps; `./gradlew bundleRelease` for Ebitengine/Gomobile apps) into `dist/` without breaking `scripts/build_and_release_apk.sh`.
+- **Store Asset Compliance:** Generate clean-room `512x512` icons and `1024x500` feature graphics in `playstore_assets/` and log all executed build commands in `documents/04_COMMAND_HISTORY.md`.
+

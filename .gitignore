@@ -1,6 +1,12 @@
-# Android packaging outputs
+# Android packaging & Play Store outputs
 *.apk
 *.aab
+dist/
+
+# Keystore & signing secrets (NEVER commit)
+keystore/
+*.jks
+keystore.properties
 
 # Compiled desktop & WASM binaries / release bundles
 idea_app

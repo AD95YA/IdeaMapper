@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ==============================================================================
+# Mendu: IdeaMapper — Google Play Store Signed Android App Bundle (.aab) Builder
+# Target: Play Store Closed Testing / Beta track -> dist/ideamapper-beta.aab
+# ==============================================================================
+
+APP_DISPLAY_NAME="IdeaMapper"
+APP_SLUG="ideamapper"
+PKG_NAME="com.antigravity.ideamemoryapp"
+ICON_FILE="Icon.png"
+DIST_DIR="dist"
+TARGET_AAB="${DIST_DIR}/${APP_SLUG}-beta.aab"
+PROPS_FILE="keystore.properties"
+CMD_HISTORY_FILE="documents/04_COMMAND_HISTORY.md"
+
+export PATH="$PATH:/usr/local/go/bin:$HOME/go/bin"
+
+echo "=========================================================="
+echo "  ${APP_DISPLAY_NAME} — Google Play Store Beta (.aab) Release"
+echo "=========================================================="
+
+# ------------------------------------------------------------------------------
+# 1. Load Keystore Config (env vars take precedence over keystore.properties)
+# ------------------------------------------------------------------------------
+if [ -f "$PROPS_FILE" ]; then
+    echo "ℹ Loading signing properties from ${PROPS_FILE}..."
+    while IFS='=' read -r raw_key raw_val; do
+        key=$(echo "$raw_key" | xargs)
+        [[ -z "$key" || "$key" =~ ^# ]] && continue
+        val="${raw_val%$'\r'}"
+        val=$(echo "$val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+        case "$key" in
+            STORE_FILE)     STORE_FILE="${STORE_FILE:-$val}" ;;
+            STORE_PASSWORD) STORE_PASSWORD="${STORE_PASSWORD:-$val}" ;;
+            KEY_ALIAS)      KEY_ALIAS="${KEY_ALIAS:-$val}" ;;
+            KEY_PASSWORD)   KEY_PASSWORD="${KEY_PASSWORD:-$val}" ;;
+            APP_VERSION)    APP_VERSION="${APP_VERSION:-$val}" ;;
+            APP_BUILD)      APP_BUILD="${APP_BUILD:-$val}" ;;
+        esac
+    done < "$PROPS_FILE"
+fi
+
+STORE_FILE="${STORE_FILE:-keystore/upload-keystore.jks}"
+KEY_ALIAS="${KEY_ALIAS:-upload}"
+APP_VERSION="${APP_VERSION:-0.6.0}"
+APP_BUILD="${APP_BUILD:-6}"
+
+if [ ! -f "$STORE_FILE" ]; then
+    echo "✖ Error: Keystore file '${STORE_FILE}' not found."
+    echo "  Create it via keytool or set STORE_FILE in keystore.properties / environment."
+    exit 1
+fi
+
+if [ -z "${STORE_PASSWORD:-}" ]; then
+    if [ -t 0 ]; then
+        read -r -s -p "Enter Keystore password for ${STORE_FILE}: " STORE_PASSWORD
+        echo ""
+    else
+        echo "✖ Error: STORE_PASSWORD is required (set in gitignored ${PROPS_FILE} or env var)."
+        exit 1
+    fi
+fi
+
+if [ -z "${KEY_PASSWORD:-}" ]; then
+    KEY_PASSWORD="$STORE_PASSWORD"
+fi
+
+# ------------------------------------------------------------------------------
+# 2. Auto-Detect Java JDK (javac/jarsigner), Android SDK & NDK (WSL2 + Linux)
+# ------------------------------------------------------------------------------
+if ! command -v javac &> /dev/null || ! command -v jarsigner &> /dev/null; then
+    for candidate in \
+        "${JAVA_HOME:-}/bin" \
+        /usr/lib/jvm/java-17-openjdk-amd64/bin \
+        /usr/lib/jvm/java-21-openjdk-amd64/bin \
+        /usr/lib/jvm/default-java/bin \
+        "$HOME/.sdkman/candidates/java/current/bin"; do
+        if [ -x "${candidate}/javac" ] && [ -x "${candidate}/jarsigner" ]; then
+            export JAVA_HOME="$(dirname "$candidate")"
+            export PATH="${candidate}:$PATH"
+            break
+        fi
+    done
+fi
+
+if ! command -v javac &> /dev/null || ! command -v jarsigner &> /dev/null; then
+    echo "✖ Error: 'javac' and 'jarsigner' (JDK) are required in \$PATH."
+    exit 1
+fi
+echo "✔ Found Java JDK    : $(javac -version 2>&1) ($(command -v jarsigner))"
+
+if [ -z "${ANDROID_HOME:-}" ]; then
+    for sdk_dir in "$HOME/Android/Sdk" "$HOME/Android/sdk"; do
+        if [ -d "$sdk_dir" ]; then
+            export ANDROID_HOME="$sdk_dir"
+            break
+        fi
+    done
+fi
+if [ -n "${ANDROID_HOME:-}" ]; then
+    echo "✔ Found Android SDK : ${ANDROID_HOME}"
+    export PATH="$PATH:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools"
+else
+    echo "✖ Error: ANDROID_HOME not found."
+    exit 1
+fi
+
+if [ -z "${ANDROID_NDK_HOME:-}" ]; then
+    if [ -d "${ANDROID_HOME}/ndk-bundle" ]; then
+        export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk-bundle"
+    elif compgen -G "${ANDROID_HOME}/ndk/*" > /dev/null; then
+        export ANDROID_NDK_HOME=$(ls -d "${ANDROID_HOME}/ndk/"* | sort -V | tail -n 1)
+    fi
+fi
+if [ -n "${ANDROID_NDK_HOME:-}" ]; then
+    echo "✔ Found Android NDK : ${ANDROID_NDK_HOME}"
+else
+    echo "✖ Error: ANDROID_NDK_HOME not found."
+    exit 1
+fi
+
+if ! command -v fyne &> /dev/null; then
+    echo "✖ Error: Fyne CLI ('fyne') not found in \$PATH."
+    exit 1
+fi
+echo "✔ Found Fyne CLI    : $(command -v fyne)"
+
+# ------------------------------------------------------------------------------
+# 3. Pre-Build Quality Gate
+# ------------------------------------------------------------------------------
+echo "[1/4] Running Go test suite with race detector..."
+go test -v -race ./...
+
+echo "[2/4] Running WebAssembly static vet check..."
+CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai
+
+# ------------------------------------------------------------------------------
+# 4. Build & Sign Android App Bundle (.aab) via Fyne Release
+# ------------------------------------------------------------------------------
+echo "[3/4] Packaging signed Play Store bundle (.aab) via fyne release..."
+mkdir -p "$DIST_DIR"
+rm -f "${APP_DISPLAY_NAME}.aab" "$TARGET_AAB"
+
+ICON_FLAG=()
+if [ -f "$ICON_FILE" ]; then
+    ICON_FLAG=(-icon "$ICON_FILE")
+fi
+
+# Note: In Fyne v1.7.x, if KEY_PASSWORD differs from STORE_PASSWORD, we sign with jarsigner directly after fyne builds the AAB
+if [ "$KEY_PASSWORD" = "$STORE_PASSWORD" ]; then
+    fyne release -os android \
+        -appID "$PKG_NAME" \
+        -name "$APP_DISPLAY_NAME" \
+        -appVersion "$APP_VERSION" \
+        -appBuild "$APP_BUILD" \
+        "${ICON_FLAG[@]}" \
+        -keyStore "$STORE_FILE" \
+        -keyStorePass "$STORE_PASSWORD" \
+        -keyName "$KEY_ALIAS"
+else
+    # Pass STORE_PASSWORD so Fyne signs if keypass==storepass or else re-sign explicitly below
+    fyne release -os android \
+        -appID "$PKG_NAME" \
+        -name "$APP_DISPLAY_NAME" \
+        -appVersion "$APP_VERSION" \
+        -appBuild "$APP_BUILD" \
+        "${ICON_FLAG[@]}" \
+        -keyStore "$STORE_FILE" \
+        -keyStorePass "$STORE_PASSWORD" \
+        -keyName "$KEY_ALIAS" || true
+fi
+
+if [ ! -f "${APP_DISPLAY_NAME}.aab" ]; then
+    echo "✖ Error: Expected '${APP_DISPLAY_NAME}.aab' from fyne release, but file was not created."
+    exit 1
+fi
+
+mv -f "${APP_DISPLAY_NAME}.aab" "$TARGET_AAB"
+
+if [ "$KEY_PASSWORD" != "$STORE_PASSWORD" ]; then
+    jarsigner -keystore "$STORE_FILE" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" "$TARGET_AAB" "$KEY_ALIAS"
+fi
+
+# ------------------------------------------------------------------------------
+# 5. Verify Signature & Record Build History
+# ------------------------------------------------------------------------------
+echo "[4/4] Verifying bundle signature via jarsigner -verify..."
+jarsigner -verify -verbose -certs "$TARGET_AAB"
+
+ls -lh "$TARGET_AAB"
+
+TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+if [ -f "$CMD_HISTORY_FILE" ]; then
+    cat << EOF >> "$CMD_HISTORY_FILE"
+
+### [${TIMESTAMP}] Play Store Beta Bundle (.aab)
+- **App:** ${APP_DISPLAY_NAME} (${PKG_NAME})
+- **Command:** \`./scripts/build_playstore_aab.sh\` (version=${APP_VERSION}, build=${APP_BUILD})
+- **Artifact:** \`${TARGET_AAB}\` (verified via \`jarsigner -verify\`)
+EOF
+fi
+
+echo "=========================================================="
+echo "✔ Signed Play Store Beta bundle ready -> ${TARGET_AAB}"
+echo "  Next: Upload '${TARGET_AAB}' to Play Console -> Testing -> Closed testing"
+echo "=========================================================="

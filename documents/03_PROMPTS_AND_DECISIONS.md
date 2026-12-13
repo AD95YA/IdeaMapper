@@ -46,6 +46,10 @@
 > *"This is a good enough working version to be released as an test audience release. Lets remove all the previous version numbers v1, v2 ,v3 and lets make this the v0.6 combine all the previous versions into this v0.6"*
 - **Outcome:** Unified all prior version numbers (`v1`, `v2`, `v3`) into a single cohesive **`v0.6` (Test Audience Release)** across `models.AppVersion`, in-app Settings diagnostics/statistics, `scripts/build_release_all.sh`, `releases/ideamapper-v0.6*`, `README.md`, `.agent/rules/`, and `documents/`. Removed stale `v1`/`v2`/`v3` artifacts cleanly.
 
+### Prompt 12: Google Play Store Closed Testing Beta Release Preparation (Phase 16)
+> *"/plan Prepare this project for a Google Play Store Beta Release (Closed Testing track) while keeping our existing .apk release workflow intact."*
+- **Outcome:** Confirmed Fyne v2.7.3 project (`fyne release -os android`), hardened `.gitignore` (`keystore/`, `*.jks`, `keystore.properties`, `*.aab`, `dist/`), added `keystore.properties.example`, implemented `scripts/build_playstore_aab.sh` with WSL2 JDK/SDK/NDK auto-detection and `jarsigner -verify`, built clean-room `tools/gen_playstore_assets.py`, generated `512x512` icon and `1024x500` feature graphic in `playstore_assets/`, and created `playstore_assets/PLAY_CONSOLE_CHECKLIST.md`.
+
 ---
 
 ## 2. Key Architectural Decisions & Trade-Offs

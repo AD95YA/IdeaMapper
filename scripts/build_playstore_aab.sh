@@ -36,8 +36,9 @@ if [ -f "$PROPS_FILE" ]; then
             STORE_PASSWORD) STORE_PASSWORD="${STORE_PASSWORD:-$val}" ;;
             KEY_ALIAS)      KEY_ALIAS="${KEY_ALIAS:-$val}" ;;
             KEY_PASSWORD)   KEY_PASSWORD="${KEY_PASSWORD:-$val}" ;;
-            APP_VERSION)    APP_VERSION="${APP_VERSION:-$val}" ;;
-            APP_BUILD)      APP_BUILD="${APP_BUILD:-$val}" ;;
+            APP_VERSION)     APP_VERSION="${APP_VERSION:-$val}" ;;
+            APP_BUILD)       APP_BUILD="${APP_BUILD:-$val}" ;;
+            MIN_SDK_VERSION) MIN_SDK_VERSION="${MIN_SDK_VERSION:-$val}" ;;
         esac
     done < "$PROPS_FILE"
 fi
@@ -46,6 +47,7 @@ STORE_FILE="${STORE_FILE:-keystore/upload-keystore.jks}"
 KEY_ALIAS="${KEY_ALIAS:-upload}"
 APP_VERSION="${APP_VERSION:-0.6.0}"
 APP_BUILD="${APP_BUILD:-6}"
+MIN_SDK_VERSION="${MIN_SDK_VERSION:-24}"
 
 if [ ! -f "$STORE_FILE" ]; then
     echo "✖ Error: Keystore file '${STORE_FILE}' not found."
@@ -206,15 +208,21 @@ fi
 
 mv -f "${APP_DISPLAY_NAME}.aab" "$TARGET_AAB"
 
-if [ "$KEY_PASSWORD" != "$STORE_PASSWORD" ]; then
-    jarsigner -keystore "$STORE_FILE" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" "$TARGET_AAB" "$KEY_ALIAS"
-fi
+# Fyne CLI v1.7.x hardcodes minSdkVersion=21; Play Automatic Protection requires >= 24.
+# Patch base/manifest/AndroidManifest.xml, clear stale META-INF/*, and sign cleanly.
+echo "✔ Enforcing android:minSdkVersion=${MIN_SDK_VERSION} in AAB manifest..."
+go run ./tools/patch_aab_minsdk -aab "$TARGET_AAB" -minsdk "$MIN_SDK_VERSION"
+
+echo "✔ Signing ${TARGET_AAB} with keystore alias '${KEY_ALIAS}'..."
+jarsigner -keystore "$STORE_FILE" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" "$TARGET_AAB" "$KEY_ALIAS"
 
 # ------------------------------------------------------------------------------
-# 5. Verify Signature & Record Build History
+# 5. Verify Signature, Manifest & Record Build History
 # ------------------------------------------------------------------------------
-echo "[4/4] Verifying bundle signature via jarsigner -verify..."
+echo "[4/4] Verifying bundle signature, manifest minSdkVersion, and bundle structure..."
 jarsigner -verify -verbose -certs "$TARGET_AAB"
+go run ./tools/patch_aab_minsdk -aab "$TARGET_AAB" -minsdk "$MIN_SDK_VERSION" -verify-only
+bundletool validate --bundle="$TARGET_AAB" > /dev/null
 
 ls -lh "$TARGET_AAB"
 
@@ -224,8 +232,8 @@ if [ -f "$CMD_HISTORY_FILE" ]; then
 
 ### [${TIMESTAMP}] Play Store Beta Bundle (.aab)
 - **App:** ${APP_DISPLAY_NAME} (${PKG_NAME})
-- **Command:** \`./scripts/build_playstore_aab.sh\` (version=${APP_VERSION}, build=${APP_BUILD})
-- **Artifact:** \`${TARGET_AAB}\` (verified via \`jarsigner -verify\`)
+- **Command:** \`./scripts/build_playstore_aab.sh\` (version=${APP_VERSION}, build=${APP_BUILD}, minSdkVersion=${MIN_SDK_VERSION})
+- **Artifact:** \`${TARGET_AAB}\` (verified via \`jarsigner -verify\`, \`patch_aab_minsdk -verify-only\`, and \`bundletool validate\`)
 EOF
 fi
 

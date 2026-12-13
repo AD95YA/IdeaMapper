@@ -2,7 +2,7 @@
 
 - **App Name:** `IdeaMapper` (Mendu: IdeaMapper)
 - **Package Name (Application ID):** `com.antigravity.ideamemoryapp`
-- **Release Bundle:** `dist/ideamapper-beta.aab` (`APP_VERSION=0.6.0`, `APP_BUILD=6`)
+- **Release Bundle:** `dist/ideamapper-beta.aab` (`APP_VERSION=0.6.0`, `APP_BUILD=6`, `minSdkVersion=24`, `targetSdkVersion=36`)
 - **App Category:** Productivity
 - **Pricing / Monetization:** **Free — No Ads, No In-App Purchases, No Subscriptions**
 
@@ -81,7 +81,7 @@ Mendu: IdeaMapper v0.6 Beta (Test Audience Release)
 
 ## 5. Pre-Upload Verification Checklist
 - [ ] Copy `keystore.properties.example` to gitignored `keystore.properties` and verify `keystore/upload-keystore.jks` credentials.
-- [ ] Run `./scripts/build_playstore_aab.sh` to generate & verify `dist/ideamapper-beta.aab`.
-- [ ] Verify `jarsigner -verify -verbose -certs dist/ideamapper-beta.aab` reports `jar verified`.
+- [ ] Run `./scripts/build_playstore_aab.sh` to generate, set `minSdkVersion=24`, sign, and verify `dist/ideamapper-beta.aab` (increment `APP_BUILD` if a previous build code was already drafted in Play Console).
+- [ ] Verify `jarsigner -verify -verbose -certs dist/ideamapper-beta.aab` reports `jar verified` and `bundletool dump manifest` shows `android:minSdkVersion="24"`.
 - [ ] Confirm `git status` shows NO tracked `keystore/`, `*.jks`, `keystore.properties`, `*.aab`, or `dist/` files.
 - [ ] Upload `dist/ideamapper-beta.aab` to **Google Play Console → Testing → Closed testing**, add tester emails/Google Group, and roll out Beta!

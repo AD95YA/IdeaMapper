@@ -50,6 +50,10 @@
 > *"/plan Prepare this project for a Google Play Store Beta Release (Closed Testing track) while keeping our existing .apk release workflow intact."*
 - **Outcome:** Confirmed Fyne v2.7.3 project (`fyne release -os android`), hardened `.gitignore` (`keystore/`, `*.jks`, `keystore.properties`, `*.aab`, `dist/`), added `keystore.properties.example`, implemented `scripts/build_playstore_aab.sh` with WSL2 JDK/SDK/NDK auto-detection and `jarsigner -verify`, built clean-room `tools/gen_playstore_assets.py`, generated `512x512` icon and `1024x500` feature graphic in `playstore_assets/`, and created `playstore_assets/PLAY_CONSOLE_CHECKLIST.md`.
 
+### Prompt 13: Play Console `minSdkVersion >= 24` Requirement Fix (Phase 17)
+> *"got error while publishing: Play automatic protection requires a minimum SDK version of 24 or higher. The uploaded app bundle has a minimum SDK version of 21. Update the minSdkVersion in your app's Android manifest or build.gradle file."*
+- **Outcome:** Root-caused `fyne.io/tools@v1.7.5` hardcoding `binres.MinSDK = 21` and rejecting manual `<uses-sdk>` XML overrides. Added `tools/patch_aab_minsdk` (with race-tested unit tests) to rewrite `android:minSdkVersion` inside `base/manifest/AndroidManifest.xml` protobuf to `24` (configurable via `MIN_SDK_VERSION`), integrated it into `scripts/build_playstore_aab.sh` prior to `jarsigner` signing and `bundletool validate`, and updated setup/checklist documentation.
+
 ---
 
 ## 2. Key Architectural Decisions & Trade-Offs
@@ -119,4 +123,9 @@
   2. Replace destructive full-tab rebuild `OnBack` closures with lightweight in-place `refreshList()` callbacks, and invoke `nav.Pop()` when deleting inside detail screens.
   3. Introduced `internal/apperr` (`FromHTTPResponse`, `Classify`, `UserMessage`) and `internal/diaglog/recover.go` (`RecoverPanic`, `RunSafely`, `GoSafely`), wired across OAuth, Drive REST/SDK, Gemini AI, storage, and UI callbacks (`ui.SafeAction`, `ui.ShowAppError`), plus a live log inspector in Settings.
 - **Rationale:** Eliminates UI deadlocks on Desktop/Web/Android, prevents uncaught panics from crashing Fyne's event loop or WASM worker, and provides end-to-end execution traces across files, stderr, browser console, and in-app Settings.
+
+### ADR-12: Protobuf Manifest `minSdkVersion >= 24` Patching (`tools/patch_aab_minsdk`) for Play Store `.aab`
+- **Context:** Fyne CLI (`fyne.io/tools@v1.7.5`) hardcodes `const MinSDK = 21` inside `binres/sdk.go` (and `--min-sdk-version 21` in `android_resources.go`), and explicitly rejects manual `<uses-sdk>` entries inside `AndroidManifest.xml`. Google Play Console with Play Automatic Protection rejects `.aab` uploads with `minSdkVersion < 24`.
+- **Decision:** Rather than relying on brittle local patches to read-only Go module cache (`~/go/pkg/mod`), implemented a pure-Go `protowire` manifest transformer (`tools/patch_aab_minsdk`) invoked automatically inside `scripts/build_playstore_aab.sh`. It parses `base/manifest/AndroidManifest.xml` (`aapt.pb.XmlNode`), updates `<uses-sdk android:minSdkVersion>`'s `int_decimal_value` (default `24`), strips stale `META-INF/*` entries, re-signs via `jarsigner`, and verifies via `patch_aab_minsdk -verify-only` + `bundletool validate`.
+- **Rationale:** 100% reproducible across developer machines and CI without vendoring/forking Fyne CLI, preserving clean cryptographic signatures and `bundletool` compliance while keeping `.apk` workflows intact.
 

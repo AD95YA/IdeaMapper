@@ -285,3 +285,8 @@
 - **App:** IdeaMapper (com.antigravity.ideamemoryapp)
 - **Command:** `./scripts/build_playstore_aab.sh` (version=0.6.0, build=6)
 - **Artifact:** `dist/ideamapper-beta.aab` (verified via `jarsigner -verify`)
+
+### [2026-12-13T09:13:34Z] Command Execution
+- **Command:** `go test -v -race -count=1 ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai`
+- **Exit Code:** `0`
+- **Summary:** Added tools/patch_aab_minsdk (with unit tests) to enforce android:minSdkVersion=24 in Play Store .aab bundles before jarsigner signing & bundletool validate; updated scripts/build_playstore_aab.sh, keystore.properties.example, PLAY_CONSOLE_CHECKLIST.md, documents/02_SETUP_AND_INSTALLATION.md, and documents/03_PROMPTS_AND_DECISIONS.md.

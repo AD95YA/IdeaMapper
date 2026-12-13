@@ -127,6 +127,33 @@ if ! command -v fyne &> /dev/null; then
 fi
 echo "✔ Found Fyne CLI    : $(command -v fyne)"
 
+export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
+
+# Ensure bundletool is installed (required by `fyne release` for .aab bundles)
+if ! command -v bundletool &> /dev/null; then
+    echo "Installing Google bundletool..."
+    mkdir -p "$HOME/.local/share/bundletool" "$HOME/.local/bin"
+    BT_URL=$(curl -fsSL https://api.github.com/repos/google/bundletool/releases/latest \
+      | python3 -c "import sys, json; assets = json.load(sys.stdin).get('assets', []); print(next((a['browser_download_url'] for a in assets if a['name'].endswith('.jar')), ''))" 2>/dev/null || true)
+    BT_URL="${BT_URL:-https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar}"
+    curl -fL "$BT_URL" -o "$HOME/.local/share/bundletool/bundletool.jar"
+    printf '#!/usr/bin/env bash\nexec java -jar "$HOME/.local/share/bundletool/bundletool.jar" "$@"\n' > "$HOME/.local/bin/bundletool"
+    chmod +x "$HOME/.local/bin/bundletool"
+fi
+echo "✔ Found bundletool  : $(bundletool version) ($(command -v bundletool))"
+
+# Ensure zip and unzip are installed (required by `fyne release` when assembling .aab modules)
+for tool in zip unzip jarsigner; do
+    if ! command -v "$tool" &> /dev/null; then
+        echo "✖ Error: '$tool' not found in \$PATH."
+        echo "  Install in WSL2 with: sudo apt update && sudo apt install -y zip unzip openjdk-17-jdk"
+        exit 1
+    fi
+done
+
+# Clean any leftover temp artifacts from an interrupted fyne release run
+rm -rf tmpbundle *.apk-proto tmpbundle.zip
+
 # ------------------------------------------------------------------------------
 # 3. Pre-Build Quality Gate
 # ------------------------------------------------------------------------------

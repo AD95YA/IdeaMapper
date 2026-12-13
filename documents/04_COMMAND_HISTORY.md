@@ -280,3 +280,8 @@
 - **Command:** `edit_file documents/02_SETUP_AND_INSTALLATION.md`
 - **Exit Code:** `0`
 - **Summary:** Added Keystore generation (keytool -genkeypair), keystore.properties config, asset generation, Play Store .aab build/verification (scripts/build_playstore_aab.sh + jarsigner -verify), and normalized section numbering (Sections 1-8) in documents/02_SETUP_AND_INSTALLATION.md.
+
+### [2026-12-13T08:57:04Z] Play Store Beta Bundle (.aab)
+- **App:** IdeaMapper (com.antigravity.ideamemoryapp)
+- **Command:** `./scripts/build_playstore_aab.sh` (version=0.6.0, build=6)
+- **Artifact:** `dist/ideamapper-beta.aab` (verified via `jarsigner -verify`)

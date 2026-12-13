@@ -106,7 +106,7 @@ IdeaMapper runs **100% offline in Guest Mode by default**. To enable cross-devic
 
 ---
 
-## 4. Android SDK & NDK Toolchain Installation
+## 5. Android SDK & NDK Toolchain Installation
 
 Android compilation requires the Android SDK, platform tools, build tools, and the LLVM Clang-based NDK toolchain for CGo cross-compilation.
 
@@ -149,18 +149,18 @@ source ~/.bashrc
 
 ---
 
-## 5. Android APK Build & Sideloading
+## 6. Android APK Build & Sideloading
 
-IdeaMapper provides an automated build tool ([`build_apk.sh`](file:///home/aditya/ai_projects/idea_app/build_apk.sh)) that discovers SDK/NDK paths and triggers Fyne packaging:
+IdeaMapper provides automated build scripts ([`build_apk.sh`](file:///home/aditya/ai_projects/idea_app/build_apk.sh) and [`scripts/build_release_all.sh`](file:///home/aditya/ai_projects/idea_app/scripts/build_release_all.sh)) that discover SDK/NDK paths, run race-enabled tests, and trigger Fyne packaging:
 
 ```bash
-chmod +x build_apk.sh
-./build_apk.sh
+chmod +x scripts/build_release_all.sh
+./scripts/build_release_all.sh v0.6
 ```
 
 ### Manual Packaging Command
 ```bash
-fyne package -os android -appID com.antigravity.ideamemoryapp -name "IdeaMapper" -icon Icon.png
+fyne package -os android -appID com.antigravity.ideamemoryapp -name "IdeaMapper" -appVersion 0.6.0 -icon Icon.png
 ```
 
 ### Sideload to Device via ADB
@@ -170,12 +170,96 @@ Connect your physical Android phone (with USB Debugging enabled) or start an emu
 adb devices
 
 # Install APK
-adb install -r IdeaMapper.apk
+adb install -r releases/ideamapper-v0.6.apk
 ```
 
 ---
 
-## 6. Configuration & Runtime Storage
+## 7. Google Play Store Beta Release (`.aab`) & Keystore Setup
+
+Google Play Store requires a cryptographically signed **Android App Bundle (`.aab`)** alongside compliant store listing graphics and Data Safety declarations. All `.apk` scripts remain intact; Play Store releases use [`scripts/build_playstore_aab.sh`](file:///home/aditya/ai_projects/idea_app/scripts/build_playstore_aab.sh).
+
+### Step 1: Generate an Upload Keystore (`upload-keystore.jks`)
+Create a local signing keystore inside the gitignored `keystore/` directory using JDK's `keytool`:
+
+```bash
+# Create gitignored keystore folder
+mkdir -p keystore
+
+# Generate a 2048-bit RSA PKCS12 upload key valid for 10,000 days (~27 years)
+# Note: The alias ('upload') must match KEY_ALIAS in keystore.properties
+keytool -genkeypair -v \
+  -keystore keystore/upload-keystore.jks \
+  -storetype PKCS12 \
+  -keyalg RSA \
+  -keysize 2048 \
+  -validity 10000 \
+  -alias upload
+```
+> **Security Note:** `.gitignore` strictly excludes `keystore/`, `*.jks`, `keystore.properties`, `*.aab`, and `dist/`. Never commit keystores, passwords, or `.aab` bundles to Git. Keep an encrypted offline backup of `upload-keystore.jks` in case you need Play App Signing recovery.
+
+### Step 2: Configure Signing Credentials (`keystore.properties`)
+Provide keystore credentials via a gitignored properties file or environment variables (environment variables always take precedence):
+
+```bash
+# Copy the example template into gitignored keystore.properties
+cp keystore.properties.example keystore.properties
+```
+
+Edit `keystore.properties` with your signing values:
+```ini
+STORE_FILE=keystore/upload-keystore.jks
+STORE_PASSWORD=your_keystore_password_here
+KEY_ALIAS=upload
+KEY_PASSWORD=your_key_password_here
+
+# Semantic version and monotonically increasing Play Store versionCode (> 0)
+APP_VERSION=0.6.0
+APP_BUILD=6
+```
+*Note: Always increment `APP_BUILD` (`versionCode`) before every new upload to Google Play Console. If `KEY_PASSWORD` differs from `STORE_PASSWORD`, `build_playstore_aab.sh` automatically handles signing with `jarsigner` cleanly.*
+
+### Step 3: Generate Clean-Room Play Store Graphics (`playstore_assets/`)
+IdeaMapper includes a zero-dependency Python generator ([`tools/gen_playstore_assets.py`](file:///home/aditya/ai_projects/idea_app/tools/gen_playstore_assets.py)) using only the Python 3 standard library (`zlib`, `struct`, `math`) to render store graphics:
+
+```bash
+# Generate 512x512 app icon and 1024x500 feature graphic
+chmod +x tools/gen_playstore_assets.py
+python3 tools/gen_playstore_assets.py
+
+# Verify exact pixel dimensions and RGBA PNG headers
+file playstore_assets/ic_launcher_512.png playstore_assets/feature_graphic_1024x500.png
+```
+Expected outputs:
+- `playstore_assets/ic_launcher_512.png` (`512 × 512` RGBA PNG)
+- `playstore_assets/feature_graphic_1024x500.png` (`1024 × 500` RGBA PNG)
+
+### Step 4: Build, Sign & Verify `dist/ideamapper-beta.aab`
+Run the automated Play Store release pipeline:
+
+```bash
+chmod +x scripts/build_playstore_aab.sh
+./scripts/build_playstore_aab.sh
+```
+This script performs the following steps automatically:
+1. Auto-detects `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_NDK_HOME`, `fyne`, and `jarsigner` in WSL2/Linux.
+2. Runs pre-build quality gates (`go test -v -race ./...` and `CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ...`).
+3. Builds and signs the bundle via `fyne release -os android` (`com.antigravity.ideamemoryapp`) into `dist/ideamapper-beta.aab`.
+4. Verifies the bundle signature via `jarsigner -verify -verbose -certs dist/ideamapper-beta.aab` and appends a timestamped entry to [`documents/04_COMMAND_HISTORY.md`](file:///home/aditya/ai_projects/idea_app/documents/04_COMMAND_HISTORY.md).
+
+### Manual Verification & Git Safety Checks
+```bash
+# Manually verify .aab cryptographic signature
+jarsigner -verify -verbose -certs dist/ideamapper-beta.aab
+
+# Confirm all secret/binary artifacts remain ignored before committing
+git check-ignore -v keystore/upload-keystore.jks keystore.properties dist/ideamapper-beta.aab
+```
+Consult [`playstore_assets/PLAY_CONSOLE_CHECKLIST.md`](file:///home/aditya/ai_projects/idea_app/playstore_assets/PLAY_CONSOLE_CHECKLIST.md) for copy-ready Short/Full descriptions, permissions documentation, Data Safety answers, and Closed Testing release notes.
+
+---
+
+## 8. Configuration & Runtime Storage
 
 - **Desktop Database Location:** `~/.idea_app/app.db`
 - **Android Database Location:** Resolves via internal app storage sandbox URI (`/data/user/0/com.antigravity.ideamemoryapp/files/app.db`).

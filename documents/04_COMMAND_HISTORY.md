@@ -290,3 +290,23 @@
 - **Command:** `go test -v -race -count=1 ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai`
 - **Exit Code:** `0`
 - **Summary:** Added tools/patch_aab_minsdk (with unit tests) to enforce android:minSdkVersion=24 in Play Store .aab bundles before jarsigner signing & bundletool validate; updated scripts/build_playstore_aab.sh, keystore.properties.example, PLAY_CONSOLE_CHECKLIST.md, documents/02_SETUP_AND_INSTALLATION.md, and documents/03_PROMPTS_AND_DECISIONS.md.
+
+### [2026-12-13T09:14:08Z] Command Execution
+- **Command:** `git commit -m 'fix(playstore): enforce minSdkVersion=24 in AAB manifest for Play Automatic Protection' && git push origin main`
+- **Exit Code:** `0`
+- **Summary:** Committed a1e77da and pushed minSdkVersion=24 AAB fix and docs to origin/main (5a6010c..a1e77da).
+
+### [2026-12-13T09:17:17Z] Play Store Beta Bundle (.aab)
+- **App:** IdeaMapper (com.antigravity.ideamemoryapp)
+- **Command:** `./scripts/build_playstore_aab.sh` (version=0.6.1, build=7, minSdkVersion=24)
+- **Artifact:** `dist/ideamapper-beta.aab` (verified via `jarsigner -verify`, `patch_aab_minsdk -verify-only`, and `bundletool validate`)
+
+### [2026-12-13T09:23:00Z] Command Execution
+- **Command:** `python3 -c '<release_notes_char_count_check>'`
+- **Exit Code:** `0`
+- **Summary:** Generated and verified 490-character Play Store Closed Testing Beta release notes (<= 500 char limit) for v0.6.
+
+### [2026-12-15T18:40:58Z] Command Execution
+- **Command:** `go test -v -race -count=1 ./... && bash -n scripts/build_playstore_aab.sh && <version_bump_tests>`
+- **Exit Code:** `0`
+- **Summary:** Added auto-incrementing APP_VERSION (.9 rollover) and APP_BUILD (+1) with post-verify persistence in scripts/build_playstore_aab.sh; verified with bash tests and uncached Go race tests; updated setup & ADR docs.

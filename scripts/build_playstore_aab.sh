@@ -14,8 +14,93 @@ DIST_DIR="dist"
 TARGET_AAB="${DIST_DIR}/${APP_SLUG}-beta.aab"
 PROPS_FILE="keystore.properties"
 CMD_HISTORY_FILE="documents/04_COMMAND_HISTORY.md"
+SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 
 export PATH="$PATH:/usr/local/go/bin:$HOME/go/bin"
+
+bump_semver() {
+    local ver="$1"
+    if [[ ! "$ver" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+        echo "✖ Error: Invalid APP_VERSION '$ver' (expected MAJOR.MINOR.PATCH, e.g. 0.7.9)." >&2
+        return 1
+    fi
+    local major=$((10#${BASH_REMATCH[1]}))
+    local minor=$((10#${BASH_REMATCH[2]}))
+    local patch=$((10#${BASH_REMATCH[3]}))
+
+    if [ "$patch" -ge 9 ]; then
+        patch=0
+        if [ "$minor" -ge 9 ]; then
+            minor=0
+            major=$((major + 1))
+        else
+            minor=$((minor + 1))
+        fi
+    else
+        patch=$((patch + 1))
+    fi
+
+    printf '%d.%d.%d\n' "$major" "$minor" "$patch"
+}
+
+bump_build() {
+    local build="$1"
+    if [[ ! "$build" =~ ^[0-9]+$ ]]; then
+        echo "✖ Error: Invalid APP_BUILD '$build' (expected positive integer)." >&2
+        return 1
+    fi
+    local num=$((10#$build))
+    printf '%d\n' $((num + 1))
+}
+
+persist_version_state() {
+    local script_path="$1"
+    local props_path="$2"
+    local next_ver="$3"
+    local next_build="$4"
+
+    local tmp_script
+    tmp_script=$(mktemp "${script_path}.tmp.XXXXXX")
+    awk -v ver="$next_ver" -v bld="$next_build" '
+        /^APP_VERSION="\$\{APP_VERSION:-[^}]+\}"/ {
+            print "APP_VERSION=\"${APP_VERSION:-" ver "}\""
+            next
+        }
+        /^APP_BUILD="\$\{APP_BUILD:-[^}]+\}"/ {
+            print "APP_BUILD=\"${APP_BUILD:-" bld "}\""
+            next
+        }
+        { print }
+    ' "$script_path" > "$tmp_script"
+    if [ -x "$script_path" ]; then
+        chmod 755 "$tmp_script"
+    else
+        chmod 644 "$tmp_script"
+    fi
+    mv -f "$tmp_script" "$script_path"
+
+    if [ -f "$props_path" ]; then
+        local tmp_props
+        tmp_props=$(mktemp "${props_path}.tmp.XXXXXX")
+        awk -v ver="$next_ver" -v bld="$next_build" '
+            /^[[:space:]]*APP_VERSION[[:space:]]*=/ {
+                print "APP_VERSION=" ver
+                next
+            }
+            /^[[:space:]]*APP_BUILD[[:space:]]*=/ {
+                print "APP_BUILD=" bld
+                next
+            }
+            { print }
+        ' "$props_path" > "$tmp_props"
+        mv -f "$tmp_props" "$props_path"
+    fi
+}
+
+# Allow unit tests to source helper functions without executing the full build pipeline.
+if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+    return 0
+fi
 
 echo "=========================================================="
 echo "  ${APP_DISPLAY_NAME} — Google Play Store Beta (.aab) Release"
@@ -45,9 +130,18 @@ fi
 
 STORE_FILE="${STORE_FILE:-keystore/upload-keystore.jks}"
 KEY_ALIAS="${KEY_ALIAS:-upload}"
-APP_VERSION="${APP_VERSION:-0.6.0}"
-APP_BUILD="${APP_BUILD:-6}"
+APP_VERSION="${APP_VERSION:-0.6.1}"
+APP_BUILD="${APP_BUILD:-7}"
 MIN_SDK_VERSION="${MIN_SDK_VERSION:-24}"
+
+PREV_APP_VERSION="$APP_VERSION"
+PREV_APP_BUILD="$APP_BUILD"
+APP_VERSION="$(bump_semver "$PREV_APP_VERSION")"
+APP_BUILD="$(bump_build "$PREV_APP_BUILD")"
+
+echo "ℹ Auto-incrementing Play Store release version for this build:"
+echo "  • APP_VERSION : ${PREV_APP_VERSION} -> ${APP_VERSION}"
+echo "  • APP_BUILD   : ${PREV_APP_BUILD} -> ${APP_BUILD}"
 
 if [ ! -f "$STORE_FILE" ]; then
     echo "✖ Error: Keystore file '${STORE_FILE}' not found."
@@ -225,6 +319,10 @@ go run ./tools/patch_aab_minsdk -aab "$TARGET_AAB" -minsdk "$MIN_SDK_VERSION" -v
 bundletool validate --bundle="$TARGET_AAB" > /dev/null
 
 ls -lh "$TARGET_AAB"
+
+# Persist bumped APP_VERSION and APP_BUILD only after build & verification pass.
+persist_version_state "$SCRIPT_PATH" "$PROPS_FILE" "$APP_VERSION" "$APP_BUILD"
+echo "✔ Saved updated defaults (APP_VERSION=${APP_VERSION}, APP_BUILD=${APP_BUILD}) in ${SCRIPT_PATH}"
 
 TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 if [ -f "$CMD_HISTORY_FILE" ]; then

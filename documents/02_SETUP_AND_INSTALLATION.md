@@ -218,7 +218,7 @@ APP_VERSION=0.6.0
 APP_BUILD=6
 MIN_SDK_VERSION=24
 ```
-*Note: Always increment `APP_BUILD` (`versionCode`) before every new upload to Google Play Console. Google Play Automatic Protection requires `minSdkVersion >= 24`, while Fyne CLI v1.7.x hardcodes `MinSDK=21`; `build_playstore_aab.sh` invokes `tools/patch_aab_minsdk` to set `android:minSdkVersion=24` and re-signs cleanly with `jarsigner` regardless of whether `KEY_PASSWORD` matches `STORE_PASSWORD`.*
+*Note: `scripts/build_playstore_aab.sh` automatically increments `APP_VERSION` (`0.7.9 -> 0.8.0 -> 0.8.1`) and `APP_BUILD` (`7 -> 8 -> 9`) on each successful Play Store `.aab` build, saving the updated values back into `scripts/build_playstore_aab.sh` (and `keystore.properties` if defined there). Google Play Automatic Protection requires `minSdkVersion >= 24`, while Fyne CLI v1.7.x hardcodes `MinSDK=21`; `build_playstore_aab.sh` invokes `tools/patch_aab_minsdk` to set `android:minSdkVersion=24` and re-signs cleanly with `jarsigner` regardless of whether `KEY_PASSWORD` matches `STORE_PASSWORD`.*
 
 ### Step 3: Generate Clean-Room Play Store Graphics (`playstore_assets/`)
 IdeaMapper includes a zero-dependency Python generator ([`tools/gen_playstore_assets.py`](file:///home/aditya/ai_projects/idea_app/tools/gen_playstore_assets.py)) using only the Python 3 standard library (`zlib`, `struct`, `math`) to render store graphics:
@@ -244,10 +244,10 @@ chmod +x scripts/build_playstore_aab.sh
 ```
 This script performs the following steps automatically:
 1. Auto-detects `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_NDK_HOME`, `fyne`, and `jarsigner` in WSL2/Linux.
-2. Runs pre-build quality gates (`go test -v -race ./...` and `CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ...`).
+2. Auto-increments `APP_VERSION` (base-10 patch rollover at `.9`, e.g., `0.7.9 -> 0.8.0 -> 0.8.1`) and `APP_BUILD` (`+1`), then runs pre-build quality gates (`go test -v -race ./...` and `CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ...`).
 3. Builds the bundle via `fyne release -os android` (`com.antigravity.ideamemoryapp`) into `dist/ideamapper-beta.aab`.
 4. Enforces `android:minSdkVersion=${MIN_SDK_VERSION}` (default `24` for Play Automatic Protection compatibility) using [`tools/patch_aab_minsdk`](file:///home/aditya/ai_projects/idea_app/tools/patch_aab_minsdk/main.go), strips stale `META-INF/*`, and signs with `jarsigner`.
-5. Verifies the cryptographic signature (`jarsigner -verify`), manifest SDK floor (`patch_aab_minsdk -verify-only`), and bundle layout (`bundletool validate`), then appends a timestamped entry to [`documents/04_COMMAND_HISTORY.md`](file:///home/aditya/ai_projects/idea_app/documents/04_COMMAND_HISTORY.md).
+5. Verifies the cryptographic signature (`jarsigner -verify`), manifest SDK floor (`patch_aab_minsdk -verify-only`), and bundle layout (`bundletool validate`), persists the bumped `APP_VERSION`/`APP_BUILD` back into `scripts/build_playstore_aab.sh` (and `keystore.properties` if present), and appends a timestamped entry to [`documents/04_COMMAND_HISTORY.md`](file:///home/aditya/ai_projects/idea_app/documents/04_COMMAND_HISTORY.md).
 
 ### Manual Verification & Git Safety Checks
 ```bash

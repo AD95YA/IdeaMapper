@@ -54,6 +54,10 @@
 > *"got error while publishing: Play automatic protection requires a minimum SDK version of 24 or higher. The uploaded app bundle has a minimum SDK version of 21. Update the minSdkVersion in your app's Android manifest or build.gradle file."*
 - **Outcome:** Root-caused `fyne.io/tools@v1.7.5` hardcoding `binres.MinSDK = 21` and rejecting manual `<uses-sdk>` XML overrides. Added `tools/patch_aab_minsdk` (with race-tested unit tests) to rewrite `android:minSdkVersion` inside `base/manifest/AndroidManifest.xml` protobuf to `24` (configurable via `MIN_SDK_VERSION`), integrated it into `scripts/build_playstore_aab.sh` prior to `jarsigner` signing and `bundletool validate`, and updated setup/checklist documentation.
 
+### Prompt 14: Auto-Incrementing `APP_VERSION` & `APP_BUILD` in Play Store Release Script (Phase 18)
+> *"update the build_playstore_aab.sh to auto update in APP_VERSION AND APP_BUILD... ex: if APP_VERSION was 0.7.9 then APP_VERSION should become 0.8.0, but if it was already 0.8.0, then increase it to 0.8.1. Similarly update the APP_BUILD to value 8 if it was 7 else increase it to 9 if it was already 8. This should happen on each execution of this script only."*
+- **Outcome:** Added `bump_semver` (`MAJOR.MINOR.PATCH` with decimal rollover `0.7.9 -> 0.8.0`, `0.8.0 -> 0.8.1`, `0.9.9 -> 1.0.0`), `bump_build` (`N -> N+1` using `10#` parsing), and atomic `persist_version_state` exclusively inside `scripts/build_playstore_aab.sh`. Versions only persist after build/patch/sign/verify steps pass so failed runs do not burn version codes.
+
 ---
 
 ## 2. Key Architectural Decisions & Trade-Offs
@@ -128,4 +132,9 @@
 - **Context:** Fyne CLI (`fyne.io/tools@v1.7.5`) hardcodes `const MinSDK = 21` inside `binres/sdk.go` (and `--min-sdk-version 21` in `android_resources.go`), and explicitly rejects manual `<uses-sdk>` entries inside `AndroidManifest.xml`. Google Play Console with Play Automatic Protection rejects `.aab` uploads with `minSdkVersion < 24`.
 - **Decision:** Rather than relying on brittle local patches to read-only Go module cache (`~/go/pkg/mod`), implemented a pure-Go `protowire` manifest transformer (`tools/patch_aab_minsdk`) invoked automatically inside `scripts/build_playstore_aab.sh`. It parses `base/manifest/AndroidManifest.xml` (`aapt.pb.XmlNode`), updates `<uses-sdk android:minSdkVersion>`'s `int_decimal_value` (default `24`), strips stale `META-INF/*` entries, re-signs via `jarsigner`, and verifies via `patch_aab_minsdk -verify-only` + `bundletool validate`.
 - **Rationale:** 100% reproducible across developer machines and CI without vendoring/forking Fyne CLI, preserving clean cryptographic signatures and `bundletool` compliance while keeping `.apk` workflows intact.
+
+### ADR-13: Post-Verify Version Bump Persistence Scoped to `build_playstore_aab.sh`
+- **Context:** Google Play Console rejects uploads reusing an existing `versionCode` (`APP_BUILD`). Manually bumping `APP_VERSION` and `APP_BUILD` before each `.aab` upload is error-prone.
+- **Decision:** Compute `APP_VERSION` (base-10 `.9` patch rollover) and `APP_BUILD` (`+1`) at the start of `scripts/build_playstore_aab.sh`, pass them to `fyne release`, and atomically persist the new values back into `scripts/build_playstore_aab.sh` (and `keystore.properties` when present) only after `jarsigner -verify`, `patch_aab_minsdk -verify-only`, and `bundletool validate` succeed.
+- **Rationale:** Prevents aborted/failed builds from skipping version numbers while leaving `.apk` and desktop release scripts untouched.
 

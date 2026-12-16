@@ -310,3 +310,18 @@
 - **Command:** `go test -v -race -count=1 ./... && bash -n scripts/build_playstore_aab.sh && <version_bump_tests>`
 - **Exit Code:** `0`
 - **Summary:** Added auto-incrementing APP_VERSION (.9 rollover) and APP_BUILD (+1) with post-verify persistence in scripts/build_playstore_aab.sh; verified with bash tests and uncached Go race tests; updated setup & ADR docs.
+
+### [2026-12-15T18:41:19Z] Command Execution
+- **Command:** `git commit -m 'feat(playstore): auto-increment APP_VERSION and APP_BUILD in build_playstore_aab.sh' && git push origin main`
+- **Exit Code:** `0`
+- **Summary:** Committed 15c15ce and pushed auto-version bump & docs to origin/main (a1e77da..15c15ce).
+
+### [2026-12-15T18:43:05Z] Play Store Beta Bundle (.aab)
+- **App:** IdeaMapper (com.antigravity.ideamemoryapp)
+- **Command:** `./scripts/build_playstore_aab.sh` (version=0.6.2, build=8, minSdkVersion=24)
+- **Artifact:** `dist/ideamapper-beta.aab` (verified via `jarsigner -verify`, `patch_aab_minsdk -verify-only`, and `bundletool validate`)
+
+### [2026-12-16T06:45:22Z] Command Execution
+- **Command:** `go test -v ./...`
+- **Exit Code:** `0`
+- **Summary:** Added Google Play User Data compliant Privacy Policy to README.md and updated documents/03_PROMPTS_AND_DECISIONS.md.

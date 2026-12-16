@@ -58,6 +58,10 @@
 > *"update the build_playstore_aab.sh to auto update in APP_VERSION AND APP_BUILD... ex: if APP_VERSION was 0.7.9 then APP_VERSION should become 0.8.0, but if it was already 0.8.0, then increase it to 0.8.1. Similarly update the APP_BUILD to value 8 if it was 7 else increase it to 9 if it was already 8. This should happen on each execution of this script only."*
 - **Outcome:** Added `bump_semver` (`MAJOR.MINOR.PATCH` with decimal rollover `0.7.9 -> 0.8.0`, `0.8.0 -> 0.8.1`, `0.9.9 -> 1.0.0`), `bump_build` (`N -> N+1` using `10#` parsing), and atomic `persist_version_state` exclusively inside `scripts/build_playstore_aab.sh`. Versions only persist after build/patch/sign/verify steps pass so failed runs do not burn version codes.
 
+### Prompt 15: Google Play User Data Compliant Privacy Policy in `README.md` (Phase 19)
+> *"Add a Privacy policy to the README.md Make sure it is according to: User Data - Play Console Help... Provide full transparency about how you treat sensitive user and device data."*
+- **Outcome:** Authored a comprehensive, Google Play User Data Policy-compliant Privacy Policy section inside `README.md` detailing developer identity/contact (`AD95YA` / `aditya.bhokarikar@gmail.com`), zero-telemetry offline-first guarantees, exact data access disclosures (local SQLite/Web storage, opt-in Google OAuth `userinfo`/`drive.appdata`, opt-in Gemini API key, rolling backups, `<= 512 KB` local logs), least-privilege permissions (`INTERNET`, storage/file picker), HTTPS/TLS encryption, 7-day/size-capped retention, and step-by-step local & Drive AppData deletion instructions.
+
 ---
 
 ## 2. Key Architectural Decisions & Trade-Offs

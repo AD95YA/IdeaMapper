@@ -32,6 +32,7 @@
   - [Run Unit Tests](#run-unit-tests)
   - [Build Android APK](#build-android-apk)
 - [Configuration & Settings](#-configuration--settings)
+- [Privacy Policy (Google Play User Data Compliance)](#-privacy-policy-google-play-user-data-compliance)
 - [Developed with Antigravity IDE](#-developed-with-antigravity-ide)
 - [License](#-license)
 
@@ -283,6 +284,64 @@ adb install -r releases/ideamapper-v0.6.apk
 | **Gemini API Key** | In-App **Settings ➔ Gemini AI Configuration** or `export GEMINI_API_KEY="your-key"` | Unlocks AI-generated sub-thoughts via Gemini 2.5 Flash. |
 | **Database Storage** | Automatic | Saved at `~/.idea_app/app.db` on Linux/macOS/Windows, or in the platform sandbox on Android (`com.antigravity.ideamemoryapp`). |
 | **JSON Backup Path** | In-App File Chooser (Default: `~/ideamapper_backup.json`) | Target destination for offline portable snapshots. |
+
+---
+
+## 🔒 Privacy Policy (Google Play User Data Compliance)
+
+**Effective Date:** December 16, 2026  
+**Application:** Mendu: IdeaMapper (`com.antigravity.ideamemoryapp`)  
+**Developer:** Aditya Bhokarikar (`AD95YA`)  
+**Privacy Contact:** `aditya.bhokarikar@gmail.com` | Issue & Source Transparency: [github.com/AD95YA/IdeaMapper](https://github.com/AD95YA/IdeaMapper)
+
+Mendu: IdeaMapper is built as an **offline-first, open-source** application designed in accordance with the [Google Play User Data Policy](https://support.google.com/googleplay/android-developer/answer/10144311). The developer does **not** operate any backend servers, analytics pipelines, ad networks, or user-tracking infrastructure, and **never collects, sells, rents, or shares** your personal or sensitive user data for advertising or monetization.
+
+### 1. Personal, Sensitive & User Data Accessed
+
+All core features run in **Guest / Offline Mode** by default without any account login. Below is a complete disclosure of every category of user and device data accessed or stored by the app:
+
+| Data Category | Accessed / Stored? | Where It Lives & Retention | Purpose & User Control |
+| :--- | :--- | :--- | :--- |
+| **User Content** (Ideas, chronological Memories, 6-level MetaData sub-thoughts, InterLinks, file/image attachment references) | Yes (user-created locally) | Stored exclusively in your private local database (`app.db` inside Android app sandbox `/data/user/0/com.antigravity.ideamemoryapp/files/app.db` or `~/.idea_app/app.db` on Desktop; browser `localStorage`/`IndexedDB` on Web). | Powers your personal knowledge graph. Synced to your **private Google Drive AppData folder** only if you explicitly sign in. |
+| **Google Account Identity** (`userinfo.email`, `userinfo.profile`, OAuth PKCE tokens) | Optional (opt-in only) | OAuth session tokens & profile display metadata stored locally in app preferences (`a.Preferences()` / browser storage). | Accessed **only** if you tap **Sign in to Sync Across Devices**. Used strictly to display your account badge and authenticate Drive `appDataFolder` sync. |
+| **User-Supplied Gemini API Key** | Optional (opt-in only) | Stored locally in your device's app preferences (or environment variable `GEMINI_API_KEY`). | Sent directly to Google's Gemini API (`gemini-2.5-flash`) **only** when you tap **Ask Gemini AI** on an Idea. |
+| **Local Backups & Thumbnails** | Yes (device-local) | Rolling 7-day daily snapshots (`backups/daily/*.json`, `*.db`) and downscaled `128×128` / `512×512` memory-cached thumbnails. | Prevents accidental data loss offline; automatically prunes daily backups older than the 7 most recent snapshots. |
+| **Diagnostic Logs** (`ideamapper.log`) | Yes (device-local) | Local rotating log file strictly capped at **`<= 512 KB`** (current log + 1 rotated file on native; browser Console on Web). | Helps debug UI/sync errors via **Settings ➔ Diagnostic Logs**. Never uploaded or transmitted automatically. |
+| **Advertising ID, Contacts, Location, Camera/Mic, SMS/Call Logs, Background Telemetry** | **No** | N/A — never requested, accessed, or collected. | IdeaMapper contains **zero** ads SDKs, analytics SDKs, or behavioral trackers. |
+
+### 2. Device Permissions & Exact Purpose
+
+IdeaMapper requests only the minimum OS permissions needed for user-initiated functionality:
+
+- **`android.permission.INTERNET`**: Used **strictly on demand** when you explicitly invoke optional features (Google OAuth 2.0 sign-in, Google Drive `appDataFolder` sync, or **Ask Gemini AI**). No background telemetry, pings, or analytics requests are ever sent.
+- **`android.permission.READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE`** (and OS file pickers): Accessed **strictly on user action** when you pick an image/file attachment for a sub-thought or import/export a manual `.json` backup file. The app never scans unrelated files on your device.
+
+### 3. Third-Party Services & Data Sharing
+
+The developer **never shares or transfers** your data to third parties or developer-controlled servers. Limited direct device-to-service communication happens **only when explicitly triggered by you** under those providers' terms:
+
+1. **Google Drive REST API (`drive.appdata` scope):** When you opt into Google Sign-In, IdeaMapper reads and writes a single private sync file (`ideamapper_cloud_state.json`) inside your own Google Account's hidden **`appDataFolder`**. Neither the developer nor other apps can view or access that folder.
+2. **Google Gemini API (`google.golang.org/genai`, `gemini-2.5-flash`):** When you supply your own API key and tap **Ask Gemini AI**, only the title/prompt text for that specific Idea is transmitted from your device to Google's Gemini API in accordance with [Google's Privacy Policy](https://policies.google.com/privacy) and the Gemini API Terms of Service.
+3. **No Other Third-Party SDKs:** There are no third-party analytics (e.g., Firebase Analytics), crash reporters, or advertising SDKs bundled in the APK/AAB.
+
+### 4. Data Handling & Security
+
+- **Encryption in Transit:** All optional network communication (Google OAuth 2.0 with RFC 7636 PKCE, Google Drive AppData API, and Google Gemini API) is transmitted exclusively over **HTTPS / TLS**.
+- **Isolation at Rest:** Local SQLite databases (`app.db`), preference keys, daily backups, and diagnostic logs reside inside your operating system's private application sandbox or user home directory.
+
+### 5. Data Retention & User Deletion Rights
+
+You maintain **100% ownership and control** over creation, export, retention, and deletion of all data:
+
+- **In-App Deletion:** Deleting any Idea, Memory, MetaData node, or InterLink permanently deletes that record locally (via cascading SQLite triggers) and records a sync tombstone (`DeletedAtUTC`) so signed-in devices propagate deletions cleanly.
+- **Disconnect / Delete Cloud Data:** Tap **Sign Out (Keep Local Data)** in Settings to purge local OAuth tokens immediately. To revoke Drive AppData access and delete `ideamapper_cloud_state.json` from Google Drive, visit [Google Account Third-Party Access (`myaccount.google.com/permissions`)](https://myaccount.google.com/permissions) or **Google Drive ➔ Settings ➔ Manage Apps ➔ IdeaMapper ➔ Delete hidden app data**.
+- **Clear Local Data Completely:** Uninstalling IdeaMapper on Android, deleting `~/.idea_app/` on Desktop, or clearing site storage on Web permanently removes all local databases, daily backups, API keys, OAuth sessions, and diagnostic logs.
+- **Account / Privacy Inquiries:** Because IdeaMapper has no developer-hosted accounts or servers, all personal data remains under your direct control. For any privacy questions or deletion assistance, contact **`aditya.bhokarikar@gmail.com`** or open an issue at [github.com/AD95YA/IdeaMapper](https://github.com/AD95YA/IdeaMapper).
+
+### 6. Children's Privacy & Policy Updates
+
+- IdeaMapper does not knowingly collect or solicit personal data from children under 13 (or the minimum legal age in your jurisdiction).
+- Updates to this Privacy Policy will be published directly in this `README.md` with a revised **Effective Date** and summarized in release notes.
 
 ---
 

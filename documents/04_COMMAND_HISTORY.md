@@ -335,3 +335,13 @@
 - **Command:** `go test -v -race -count=1 ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai && go build -o /tmp/ideamapper-desktop ./cmd/desktop`
 - **Exit Code:** `0`
 - **Summary:** Disabled Google Sign-In, Cloud Backups/Sync, and AI API Key acceptance across boot & UI (preserving local SQLite and JSON backup/export only); added TestBuildSettings_OfflineOnlyLocalSQLiteAndJSON; updated README Future Enhancements & Privacy Policy, roadmap, ADRs, and Play Console checklist.
+
+### [2026-12-16T07:15:14Z] Command Execution
+- **Command:** `git commit -m 'feat(offline): disable Google sign-in, cloud backups & AI keys; update roadmap & Privacy Policy' && git push origin main`
+- **Exit Code:** `0`
+- **Summary:** Committed 54bff59 and pushed offline-only refactor, Future Enhancements roadmap, Privacy Policy, and Play Console checklist updates to origin/main (effdb47..54bff59).
+
+### [2026-12-16T07:17:11Z] Play Store Beta Bundle (.aab)
+- **App:** IdeaMapper (com.antigravity.ideamemoryapp)
+- **Command:** `./scripts/build_playstore_aab.sh` (version=0.6.3, build=9, minSdkVersion=24)
+- **Artifact:** `dist/ideamapper-beta.aab` (verified via `jarsigner -verify`, `patch_aab_minsdk -verify-only`, and `bundletool validate`)

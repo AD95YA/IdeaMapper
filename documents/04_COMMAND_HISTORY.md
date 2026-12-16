@@ -345,3 +345,12 @@
 - **App:** IdeaMapper (com.antigravity.ideamemoryapp)
 - **Command:** `./scripts/build_playstore_aab.sh` (version=0.6.3, build=9, minSdkVersion=24)
 - **Artifact:** `dist/ideamapper-beta.aab` (verified via `jarsigner -verify`, `patch_aab_minsdk -verify-only`, and `bundletool validate`)
+
+### [2026-12-16T11:47:25Z] Command Execution
+- **Command:** `ls/file/sha256sum/unzip inspect APK & AAB icon sources`
+- **Exit Code:** `0`
+- **Summary:** Inspected Icon.png, playstore_assets/ic_launcher_512.png, build scripts (-icon Icon.png -> res/mipmap-xxxhdpi-v4/icon.png), releases/ideamapper-v0.6.apk, and dist/ideamapper-beta.aab.
+
+### [2026-12-16T11:49:15Z] Multi-Platform Build (v0.6)
+- **Command:** `./scripts/build_release_all.sh v0.6`
+- **Artifacts:** Desktop (`releases/ideamapper-v0.6-linux-amd64`), Web (`releases/ideamapper-v0.6-web/`), Android (`releases/ideamapper-v0.6.apk`)

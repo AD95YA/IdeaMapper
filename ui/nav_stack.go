@@ -108,9 +108,11 @@ func NewNavigationManager(w fyne.Window) *NavigationManager {
 		})
 	})
 	nm.accountBadge.Importance = widget.LowImportance
+	// Google Sign-In is disabled in this release; hide account sign-in badge in header.
+	nm.accountBadge.Hide()
 
 	leftControls := container.NewHBox(nm.backBtn, nm.homeBtn, widget.NewSeparator())
-	rightBadges := container.NewHBox(widget.NewSeparator(), nm.syncBadge, nm.accountBadge)
+	rightBadges := container.NewHBox(widget.NewSeparator(), nm.syncBadge)
 
 	nm.headerContainer = container.NewBorder(
 		nil, nil,

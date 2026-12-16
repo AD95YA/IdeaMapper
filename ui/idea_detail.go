@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -11,9 +10,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"idea_app/ai"
 	"idea_app/db"
-	"idea_app/internal/apperr"
 	"idea_app/internal/diaglog"
 	"idea_app/models"
 )
@@ -81,13 +78,7 @@ func ShowIdeaDetail(a fyne.App, w fyne.Window, ideaID string, onBack func()) {
 			}, w)
 		})
 
-		aiBtn := widget.NewButtonWithIcon("🤖 Ask Gemini AI", theme.HelpIcon(), func() {
-			SafeAction(w, "idea_detail.AIModal", func() {
-				showAIGenerateModal(a, w, idea, renderView)
-			})
-		})
-
-		actionsBox := container.NewHBox(importantBtn, editBtn, aiBtn, deleteBtn)
+		actionsBox := container.NewHBox(importantBtn, editBtn, deleteBtn)
 		topBar := container.NewBorder(nil, nil, nil, actionsBox, widget.NewLabelWithStyle(idea.Title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
 
 		// Body Content
@@ -166,66 +157,5 @@ func showEditIdeaModal(w fyne.Window, idea *models.Idea, onSaved func()) {
 		}
 	}, w)
 	d.Resize(fyne.NewSize(380, 280))
-	d.Show()
-}
-
-func showAIGenerateModal(a fyne.App, w fyne.Window, idea *models.Idea, onSaved func()) {
-	promptEntry := widget.NewMultiLineEntry()
-	promptEntry.SetText(fmt.Sprintf("%s\n%s", idea.Title, idea.Description))
-
-	apiKey := a.Preferences().StringWithFallback("gemini_api_key", os.Getenv("GEMINI_API_KEY"))
-
-	resultBox := widget.NewMultiLineEntry()
-	resultBox.SetPlaceHolder("Gemini suggestions will appear here...")
-	resultBox.Disable()
-
-	statusLabel := widget.NewLabel("")
-
-	generateBtn := widget.NewButtonWithIcon("Generate Ideas", theme.HelpIcon(), func() {
-		if apiKey == "" {
-			dialog.ShowInformation("API Key Required", "Please configure your Gemini API Key in the Settings tab or set GEMINI_API_KEY environment variable.", w)
-			return
-		}
-		statusLabel.SetText("Generating sub-thoughts with Gemini...")
-		diaglog.GoSafely("ai", "showAIGenerateModal.Generate", func() {
-			out, err := ai.GenerateIdeasWithKey(promptEntry.Text, apiKey)
-			fyne.Do(func() {
-				if err != nil {
-					ae := apperr.Classify("gemini.generate", err)
-					statusLabel.SetText("Error: " + ae.UserMessage())
-					return
-				}
-				statusLabel.SetText("Generation successful!")
-				resultBox.SetText(out)
-			})
-		}, func(pe *apperr.AppError) {
-			fyne.Do(func() { statusLabel.SetText("Recovered error: " + pe.UserMessage()) })
-		})
-	})
-
-	content := container.NewVBox(
-		widget.NewLabelWithStyle("Ask Gemini AI for Creative Sub-Thoughts", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		widget.NewLabel("Prompt:"),
-		promptEntry,
-		container.NewHBox(generateBtn, statusLabel),
-		widget.NewLabel("AI Suggestions:"),
-		container.NewVScroll(resultBox),
-	)
-
-	d := dialog.NewCustomConfirm("AI Sub-Thought Generator", "Save as Sub-Thought", "Close", content, func(save bool) {
-		if save && strings.TrimSpace(resultBox.Text) != "" {
-			meta := &models.MetaData{
-				ID:          models.NewID(),
-				ParentID:    idea.ID,
-				ParentType:  "Idea",
-				Level:       1,
-				Title:       "Gemini Suggestions",
-				Description: strings.TrimSpace(resultBox.Text),
-			}
-			db.CreateMetaData(meta)
-			onSaved()
-		}
-	}, w)
-	d.Resize(fyne.NewSize(500, 480))
 	d.Show()
 }

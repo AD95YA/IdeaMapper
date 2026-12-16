@@ -325,3 +325,13 @@
 - **Command:** `go test -v ./...`
 - **Exit Code:** `0`
 - **Summary:** Added Google Play User Data compliant Privacy Policy to README.md and updated documents/03_PROMPTS_AND_DECISIONS.md.
+
+### [2026-12-16T06:45:44Z] Command Execution
+- **Command:** `git commit -m 'docs: add Google Play User Data compliant Privacy Policy to README' && git push origin main`
+- **Exit Code:** `0`
+- **Summary:** Committed effdb47 and pushed README Privacy Policy and Prompt 15 docs to origin/main (15c15ce..effdb47).
+
+### [2026-12-16T07:14:45Z] Command Execution
+- **Command:** `go test -v -race -count=1 ./... && CGO_ENABLED=0 GOOS=js GOARCH=wasm go vet ./cmd/web ./internal/... ./models ./db ./ui ./api ./ai && go build -o /tmp/ideamapper-desktop ./cmd/desktop`
+- **Exit Code:** `0`
+- **Summary:** Disabled Google Sign-In, Cloud Backups/Sync, and AI API Key acceptance across boot & UI (preserving local SQLite and JSON backup/export only); added TestBuildSettings_OfflineOnlyLocalSQLiteAndJSON; updated README Future Enhancements & Privacy Policy, roadmap, ADRs, and Play Console checklist.

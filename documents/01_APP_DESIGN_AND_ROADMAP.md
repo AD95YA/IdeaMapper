@@ -27,8 +27,8 @@ All core knowledge-graph, performance, multi-platform, backup, authentication, c
      - **🌳 Box-Drawing Hierarchy:** Crisp Unicode tree (`┌─`, `├─`, `└─`, `│`) with `[★]` Starred, `[📝]` Notes, `[🖼️]` Attachments, and `[⏳]` Solo/Unlinked thought badges.
      - **🪐 Interactive Radial Orbit:** Depth-graded colors (Levels 1–6), directional connectors, pan (`Dragged`) & mouse-wheel zoom (`Scrolled`), backed by `GraphicPrimitivePool` for zero per-frame allocations.
      - **🔗 Connections List:** Bidirectional `Idea ↔ Memory`, `Idea ↔ Idea`, `Memory ↔ Memory` search & management.
-5. **🤖 Google Gemini 2.5 Flash AI (`ai/gemini.go`, `ui/settings.go`)**:
-   - Context-aware AI sub-thought generation inside any Idea, expandable 3-step free AI Studio key guide, and one-tap **Copy Prompt** button.
+5. **🤖 AI Sub-Thought Expansion (`ai/gemini.go`) — Disabled in Current Release:**
+   - Gemini AI API key acceptance and interactive `"Ask Gemini AI"` UI entry points are disabled for now to keep the app strictly offline and zero-transmission (tracked under Section 3 Future Enhancements).
 
 ### Mobile, Desktop & Web Experience
 6. **🧭 Lock-Free Hierarchical Navigation (`ui/nav_stack.go`, `ui/swipe_container.go`)**:
@@ -39,27 +39,28 @@ All core knowledge-graph, performance, multi-platform, backup, authentication, c
    - Active-orbit culling collapsing deep sub-trees until expanded or focused.
    - Bounded 50-item `LRUThumbnailCache` with async background downscaling (`128x128` orbit / `512x512` detail) protected by panic recovery.
 
-### Multi-Platform Persistence, Backups & Cloud Sync
-8. **💾 Unified `StorageProvider` (`internal/storage/`)**:
+### Multi-Platform Local Persistence & Offline Backups
+8. **💾 Unified Local `StorageProvider` (`internal/storage/`)**:
    - Pure-Go `modernc.org/sqlite` on Android & Desktop with idempotent schema column migrations (`updated_at_utc`, `deleted_at_utc`, sync `tombstones`).
    - Synchronous browser `localStorage` + async `IndexedDB` persistence (`//go:build js && wasm`) plus JS Blob `.json` download & `<input type="file">` upload hooks.
-9. **📅 Daily Rolling Backups & Onboarding (`api/backup_scheduler.go`, `ui/onboarding.go`)**:
-   - Automated daily JSON + raw `.db` snapshots on native devices with 7-day rolling pruning, plus first-launch JSON restore or starter workspace initialization.
-10. **🔐 Optional Google OAuth 2.0 PKCE & Bidirectional Cloud Sync (`internal/auth/`, `internal/sync/`, `ui/merge_modal.go`)**:
-    - 100% Guest/Offline default (never forced to log in).
-    - Optional PKCE OAuth across Desktop (`127.0.0.1:<ephemeral>`), Android (custom URI), and Web (browser redirect + session restore).
-    - Guest-to-Account Merge modal (`Merge Local + Cloud`, `Keep Cloud`, `Keep Local`) and real-time bidirectional Google Drive `appDataFolder` sync with Last-Write-Wins + Tombstones (`2s` debounce).
-11. **🛡️ Custom Errors, Panic Recovery & Diagnostics (`internal/apperr/`, `internal/diaglog/`)**:
+9. **📅 Daily Rolling SQLite & JSON Backups + Export/Import (`api/backup_scheduler.go`, `ui/settings.go`, `ui/onboarding.go`)**:
+   - Automated daily JSON + raw SQLite `.db` snapshots on native devices with 7-day rolling pruning, manual **Backup Now (JSON + SQLite)**, **Export JSON Backup** / **Import JSON Backup**, and first-launch JSON restore.
+10. **🛡️ Custom Errors, Panic Recovery & Diagnostics (`internal/apperr/`, `internal/diaglog/`)**:
     - HTTP/domain typed errors (`AppError`), `RecoverPanic`/`RunSafely`/`GoSafely`, bounded rotating log files (`<= 512 KB` native / browser Console on WASM), POSIX locale normalization (`internal/locale`), and an in-app **Diagnostic Logs & Error Recovery** viewer in Settings.
 
 ---
 
-## 3. Post-`v0.6` / `v1.0` Future Roadmap
+## 3. Future Enhancements Roadmap (Post-Current Offline Release)
 
+The features below (including online/cloud/AI capabilities intentionally disabled in the current build) are scheduled for implementation at a later date:
+
+- [ ] **Google Sign-In & Cloud Backups (`internal/auth/`, `internal/sync/`, `ui/merge_modal.go`):** Re-enable opt-in OAuth 2.0 PKCE authentication, Google Drive `appDataFolder` cross-device backups/sync, and Guest-to-Cloud merge resolution.
+- [ ] **AI API Key Integration (`ai/gemini.go`, Settings AI Card):** Re-enable user-supplied AI API key configuration and interactive creative sub-thought generation with explicit privacy consent.
+- [ ] **Encryption (At Rest & In Transit):** Encrypted local SQLite / JSON backup archives and client-side end-to-end encryption for cloud sync payloads.
+- [ ] **Enhanced App Security:** Biometric / PIN lock for sensitive thoughts/memories on Android & Desktop, secure keystore/keychain credential wrapping, and configurable auto-lock timeouts.
+- [ ] **Delete Account & Data Purge Controls:** In-app self-service **Delete Account** workflow to revoke OAuth grants, permanently wipe remote cloud backups/account records, and optionally purge local data cleanly.
 - [ ] **Full-Text Search (SQLite FTS5)** across all descriptions, notes, and attachments.
 - [ ] **Rich Markdown Rendering** (checklists, headers, code syntax highlighting).
 - [ ] **Theme Customization** (Dark, Light, Solarized, AMOLED Black).
-- [ ] **Biometric / PIN Security** for sensitive memories on Android.
-- [ ] **End-to-End Encrypted Peer-to-Peer Sync** over local Wi-Fi / WebDAV.
 - [ ] **Voice-to-Thought Audio Journaling** & **Local Semantic Embeddings** (Whisper.cpp / Gemma).
 - [ ] **Universal Export** to Obsidian Markdown Vaults, OPML, GraphML, and PDF.

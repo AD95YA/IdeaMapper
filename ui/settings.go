@@ -1,12 +1,10 @@
 package ui
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -15,106 +13,29 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"idea_app/ai"
 	"idea_app/api"
 	"idea_app/db"
 	"idea_app/internal/apperr"
-	"idea_app/internal/auth"
 	"idea_app/internal/diaglog"
 	"idea_app/internal/storage"
 	"idea_app/models"
 )
 
-// Cloud sync UI hooks wired during app boot (Milestone 3).
+// Cloud sync UI hooks kept for future enhancement releases.
 var (
 	OnPostSignInSync    func(a fyne.App, w fyne.Window)
 	OnManualSyncPressed func(a fyne.App, w fyne.Window)
 )
 
-// BuildSettings renders the Settings and Backup management screen
+// BuildSettings renders the Settings and Local Backup management screen.
 func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	vbox := container.NewVBox()
 
 	// Title
-	vbox.Add(widget.NewLabelWithStyle("Settings & Cloud Backup", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+	vbox.Add(widget.NewLabelWithStyle("Settings & Local Backups", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
 	vbox.Add(widget.NewSeparator())
 
-	// 1. Gemini AI Configuration Card
-	currentKey := a.Preferences().StringWithFallback("gemini_api_key", os.Getenv("GEMINI_API_KEY"))
-	apiKeyEntry := widget.NewPasswordEntry()
-	apiKeyEntry.SetText(currentKey)
-	apiKeyEntry.SetPlaceHolder("Enter your Google Gemini API Key")
-
-	keyStatusLabel := widget.NewLabel("")
-
-	saveKeyBtn := widget.NewButtonWithIcon("Save Key", theme.DocumentSaveIcon(), func() {
-		newKey := strings.TrimSpace(apiKeyEntry.Text)
-		a.Preferences().SetString("gemini_api_key", newKey)
-		keyStatusLabel.SetText("API Key saved successfully!")
-	})
-
-	testKeyBtn := widget.NewButtonWithIcon("Test Connection", theme.HelpIcon(), func() {
-		key := strings.TrimSpace(apiKeyEntry.Text)
-		if key == "" {
-			dialog.ShowError(fmt.Errorf("please enter an API key first"), w)
-			return
-		}
-		keyStatusLabel.SetText("Testing Gemini API connection...")
-		diaglog.Info("ui", "settings: testing Gemini API connection")
-		diaglog.GoSafely("ai", "settings.TestGemini", func() {
-			resp, err := ai.GenerateIdeasWithKey("Respond with exactly one word: Success", key)
-			fyne.Do(func() {
-				if err != nil {
-					ae := apperr.Classify("gemini.test", err)
-					diaglog.Error("ai", "Gemini API test failed", "err", ae.Error())
-					keyStatusLabel.SetText("Connection failed: " + ae.UserMessage())
-					dialog.ShowError(fmt.Errorf("%s", ae.UserMessage()), w)
-				} else {
-					diaglog.Info("ai", "Gemini API test succeeded")
-					keyStatusLabel.SetText("Connected! Response: " + strings.TrimSpace(resp))
-					dialog.ShowInformation("Gemini Connected", "Success! AI sub-thought generation is ready.", w)
-				}
-			})
-		}, func(pe *apperr.AppError) {
-			fyne.Do(func() { ShowAppError(w, "settings.TestGemini", pe) })
-		})
-	})
-
-	// Expandable Setup Guide
-	guideBox := container.NewVBox(
-		widget.NewLabelWithStyle("3 Steps to get your free Gemini Key:", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		widget.NewLabel("1. Open Google AI Studio (https://aistudio.google.com/)"),
-		widget.NewLabel("2. Click 'Create API Key' (free tier provides generous quota)"),
-		widget.NewLabel("3. Copy & paste your key above and tap 'Save Key'"),
-	)
-	guideCard := widget.NewAccordion(
-		widget.NewAccordionItem("ℹ How to get a free Gemini API Key", guideBox),
-	)
-
-	// Read-only prompt preview & copy button
-	exactPrompt := "Generate creative sub-thoughts or ideas for: <idea title>"
-	promptEntry := widget.NewEntry()
-	promptEntry.SetText(exactPrompt)
-	promptEntry.Disable() // Read-only
-
-	copyPromptBtn := widget.NewButtonWithIcon("Copy Prompt", theme.ContentCopyIcon(), func() {
-		w.Clipboard().SetContent(exactPrompt)
-		dialog.ShowInformation("Clipboard", "Prompt copied to clipboard!", w)
-	})
-
-	promptRow := container.NewBorder(nil, nil, widget.NewLabelWithStyle("Prompt Template:", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), copyPromptBtn, promptEntry)
-
-	aiCard := widget.NewCard("Gemini AI Configuration", "Powers sub-thought and creative idea expansion", container.NewVBox(
-		apiKeyEntry,
-		container.NewHBox(saveKeyBtn, testKeyBtn),
-		keyStatusLabel,
-		guideCard,
-		promptRow,
-	))
-	vbox.Add(aiCard)
-	vbox.Add(widget.NewSeparator())
-
-	// 2. Automated Daily Local & SQLite Backup Card (or Web Session Notice)
+	// 1. Automated Daily Local & SQLite Backup Card (or Web Session Notice)
 	storageDir := a.Storage().RootURI().Path()
 	if storageDir == "" && !storage.IsWebRuntime() {
 		userHome, _ := os.UserHomeDir()
@@ -256,139 +177,23 @@ func BuildSettings(a fyne.App, w fyne.Window) fyne.CanvasObject {
 	vbox.Add(backupCard)
 	vbox.Add(widget.NewSeparator())
 
-	// 4. Optional Account & Cross-Device Google Drive Sync Card
-	cloudBox := container.NewVBox()
-	cfg := auth.ResolveConfig(a.Preferences())
-
-	clientIDEntry := widget.NewEntry()
-	clientIDEntry.SetText(cfg.ClientID)
-	clientIDEntry.SetPlaceHolder("Google Cloud OAuth 2.0 Client ID")
-
-	clientSecretEntry := widget.NewPasswordEntry()
-	clientSecretEntry.SetText(cfg.ClientSecret)
-	clientSecretEntry.SetPlaceHolder("Optional Client Secret (Desktop OAuth)")
-
-	oauthConfigAccordion := widget.NewAccordion(
-		widget.NewAccordionItem("⚙ OAuth Client ID Configuration (Optional)", container.NewVBox(
-			widget.NewLabel("Set your Google Cloud OAuth 2.0 Client ID (or IDEAMAPPER_GOOGLE_CLIENT_ID env var):"),
-			clientIDEntry,
-			clientSecretEntry,
-			widget.NewButtonWithIcon("Save OAuth Client Config", theme.DocumentSaveIcon(), func() {
-				auth.SaveClientConfig(a.Preferences(), clientIDEntry.Text, clientSecretEntry.Text)
-				dialog.ShowInformation("OAuth Config Saved", "Client configuration saved locally.", w)
-			}),
-		)),
+	// 3. Disabled Online Features & Future Enhancements Notice
+	futureNotice := widget.NewLabel(
+		"This release operates 100% offline using local SQLite storage and local JSON backups/exports only.\n\n" +
+			"The following capabilities are disabled for now and scheduled for future enhancement releases:\n" +
+			"• Google Sign-In & Cloud Backups (cross-device synchronization)\n" +
+			"• AI Assistant & AI API Key integration\n" +
+			"• Database & Backup Encryption at rest\n" +
+			"• App Lock / Security enhancements & Account Deletion controls",
 	)
+	futureNotice.Wrapping = fyne.TextWrapWord
 
-	var refreshCloudSection func()
-	refreshCloudSection = func() {
-		cloudBox.Objects = nil
-		nav := GetNavManager(w)
-
-		user, signedIn := api.GetSignedInUser(a.Preferences())
-		if signedIn {
-			nav.UpdateAccountBadge(user.Email)
-			userLabel := widget.NewLabelWithStyle(fmt.Sprintf("✔ Signed in as: %s (%s)", user.Name, user.Email), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-			signOutBtn := widget.NewButtonWithIcon("Sign Out (Keep Local Data)", theme.CancelIcon(), func() {
-				api.SignOut(a.Preferences())
-				nav.UpdateAccountBadge("")
-				nav.UpdateSyncBadge(models.SyncStatusOffline, "")
-				refreshCloudSection()
-				dialog.ShowInformation("Signed Out", "Switched back to Offline Guest Mode. All your local notes remain intact.", w)
-			})
-			cloudBox.Add(container.NewHBox(userLabel, layoutSpacer(), signOutBtn))
-		} else {
-			nav.UpdateAccountBadge("")
-			guestHint := widget.NewLabel("Guest / Offline Mode active — zero account required. Sign in optionally to sync across Android, Desktop, and Web.")
-			guestHint.Wrapping = fyne.TextWrapWord
-			cloudBox.Add(guestHint)
-
-			signInBtn := widget.NewButtonWithIcon("Sign in to Sync Across Devices", theme.AccountIcon(), func() {
-				activeCfg := auth.ResolveConfig(a.Preferences())
-				if strings.TrimSpace(activeCfg.ClientID) == "" {
-					dialog.ShowInformation("OAuth Client ID Required",
-						"Expand 'OAuth Client ID Configuration' below and enter your Google Cloud OAuth Client ID (see documents/02_SETUP_AND_INSTALLATION.md), or continue using Mendu: IdeaMapper 100% offline in Guest Mode.", w)
-					return
-				}
-
-				var manualDlg dialog.Dialog
-				_, expectedState, verifier, redirectURI, err := auth.LaunchOAuthFlow(a, activeCfg, func(sess *auth.Session, flowErr error) {
-					fyne.Do(func() {
-						if manualDlg != nil {
-							manualDlg.Hide()
-						}
-						if flowErr != nil {
-							dialog.ShowError(fmt.Errorf("google sign-in failed: %w", flowErr), w)
-							return
-						}
-						auth.SaveSession(a.Preferences(), sess)
-						refreshCloudSection()
-						if OnPostSignInSync != nil {
-							OnPostSignInSync(a, w)
-						} else {
-							dialog.ShowInformation("Sign-In Successful", "Signed in as "+sess.Email, w)
-						}
-					})
-				})
-				if err != nil {
-					dialog.ShowError(err, w)
-					return
-				}
-
-				if !storage.IsWebRuntime() {
-					codeEntry := widget.NewEntry()
-					codeEntry.SetPlaceHolder("Optional: paste redirect URL or code if browser didn't auto-return")
-					manualDlg = dialog.NewCustomConfirm("Waiting for Google Sign-In...", "Complete Sign-In", "Cancel", container.NewVBox(
-						widget.NewLabel("Your browser opened Google Sign-In. Desktop completes automatically via loopback; on Android paste the redirect code below:"),
-						codeEntry,
-					), func(ok bool) {
-						if !ok || strings.TrimSpace(codeEntry.Text) == "" {
-							return
-						}
-						code, pErr := auth.ParseCallbackInput(codeEntry.Text, expectedState)
-						if pErr != nil {
-							dialog.ShowError(pErr, w)
-							return
-						}
-						go func() {
-							sess, exErr := auth.ExchangeCodeForToken(context.Background(), activeCfg, code, verifier, redirectURI)
-							fyne.Do(func() {
-								if exErr != nil {
-									dialog.ShowError(exErr, w)
-									return
-								}
-								auth.SaveSession(a.Preferences(), sess)
-								refreshCloudSection()
-								if OnPostSignInSync != nil {
-									OnPostSignInSync(a, w)
-								}
-							})
-						}()
-					}, w)
-					manualDlg.Resize(fyne.NewSize(420, 220))
-					manualDlg.Show()
-				}
-			})
-			signInBtn.Importance = widget.HighImportance
-			cloudBox.Add(signInBtn)
-		}
-
-		driveSyncBtn := widget.NewButtonWithIcon("Sync to Google Drive Now", theme.StorageIcon(), func() {
-			if OnManualSyncPressed != nil {
-				OnManualSyncPressed(a, w)
-				return
-			}
-			dialog.ShowInformation("Cloud Sync Ready", "Sign in above to synchronize your encrypted local graph with Google Drive AppData.", w)
-		})
-		cloudBox.Add(driveSyncBtn)
-		cloudBox.Add(oauthConfigAccordion)
-		cloudBox.Refresh()
-	}
-
-	refreshCloudSection()
-
-	driveCard := widget.NewCard("Account & Cross-Device Cloud Sync (Optional)", "Private Google Drive AppData sync across Android, Desktop & Web", cloudBox)
-	vbox.Add(driveCard)
+	futureCard := widget.NewCard(
+		"Future Enhancements (Currently Disabled)",
+		"Google Sign-In, Cloud Sync, AI API Keys, Encryption & Account Controls",
+		futureNotice,
+	)
+	vbox.Add(futureCard)
 	vbox.Add(widget.NewSeparator())
 
 	// 5. System Statistics

@@ -60,7 +60,11 @@
 
 ### Prompt 15: Google Play User Data Compliant Privacy Policy in `README.md` (Phase 19)
 > *"Add a Privacy policy to the README.md Make sure it is according to: User Data - Play Console Help... Provide full transparency about how you treat sensitive user and device data."*
-- **Outcome:** Authored a comprehensive, Google Play User Data Policy-compliant Privacy Policy section inside `README.md` detailing developer identity/contact (`AD95YA` / `aditya.bhokarikar@gmail.com`), zero-telemetry offline-first guarantees, exact data access disclosures (local SQLite/Web storage, opt-in Google OAuth `userinfo`/`drive.appdata`, opt-in Gemini API key, rolling backups, `<= 512 KB` local logs), least-privilege permissions (`INTERNET`, storage/file picker), HTTPS/TLS encryption, 7-day/size-capped retention, and step-by-step local & Drive AppData deletion instructions.
+- **Outcome:** Authored a comprehensive, Google Play User Data Policy-compliant Privacy Policy section inside `README.md` detailing developer identity/contact (`AD95YA` / `aditya.bhokarikar@gmail.com`), zero-telemetry offline-first guarantees, exact data access disclosures, least-privilege permissions, retention, and deletion controls.
+
+### Prompt 16: Disable Google Sign-In, Cloud Backups & AI Key Acceptance (Local SQLite + JSON Only) (Phase 20)
+> *"For now disable all google sign-ins and cloud backups. Give only sqlite and local json backup+export options. Also disable the AI API key acceptance for now. Add all these to future enhancement plans to be implemented on a later date. Plus mention that encryption, security and delete account features also to be added alongwith them."*
+- **Outcome:** Disabled all active Google Sign-In, Google Drive cloud sync/backup hooks, and AI API key / "Ask Gemini AI" UI entry points across `internal/appboot`, `ui/settings.go`, `ui/idea_detail.go`, and `ui/nav_stack.go` while keeping local SQLite (`app.db`), daily SQLite+JSON backups, and manual JSON Export/Import 100% active. Added `ui/offline_only_test.go`, updated `README.md` (features, workflow, Future Enhancements, Privacy Policy), `documents/01_APP_DESIGN_AND_ROADMAP.md`, and `playstore_assets/PLAY_CONSOLE_CHECKLIST.md`.
 
 ---
 
@@ -141,4 +145,9 @@
 - **Context:** Google Play Console rejects uploads reusing an existing `versionCode` (`APP_BUILD`). Manually bumping `APP_VERSION` and `APP_BUILD` before each `.aab` upload is error-prone.
 - **Decision:** Compute `APP_VERSION` (base-10 `.9` patch rollover) and `APP_BUILD` (`+1`) at the start of `scripts/build_playstore_aab.sh`, pass them to `fyne release`, and atomically persist the new values back into `scripts/build_playstore_aab.sh` (and `keystore.properties` when present) only after `jarsigner -verify`, `patch_aab_minsdk -verify-only`, and `bundletool validate` succeed.
 - **Rationale:** Prevents aborted/failed builds from skipping version numbers while leaving `.apk` and desktop release scripts untouched.
+
+### ADR-14: Local-Only Release Enforcement (Deferring OAuth, Cloud Backups & AI Integration)
+- **Context:** Early test releases require zero external account, cloud API, or AI key handling overhead, plus strict Play Store User Data parity while encryption, app-lock security, and self-service account deletion features are still unbuilt.
+- **Decision:** Disabled UI and runtime startup wiring for Google Sign-In, Google Drive sync, and Gemini API key acceptance across `internal/appboot`, `ui/settings.go`, `ui/idea_detail.go`, and `ui/nav_stack.go`, keeping the underlying `internal/auth`, `internal/sync`, and `ai` packages isolated and unit-tested in-repo for future activation once encryption, security controls, and Delete Account flows are ready.
+- **Rationale:** Guarantees zero accidental network transmissions or unencrypted credential collection today while keeping the future enhancement path clean and regression-tested.
 
